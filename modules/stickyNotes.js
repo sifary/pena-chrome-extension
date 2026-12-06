@@ -451,25 +451,21 @@ const StickyNotes = (function() {
    * @param {number} maxWait - Maximum time to wait in milliseconds (default: 5000)
    * @returns {Promise<boolean>} - True if DOM is ready, false if timeout
    */
-  async function waitForDOMReady(maxWait = 5000) {
-    const startTime = Date.now();
-    
-    while (Date.now() - startTime < maxWait) {
-      // Check for key content elements that indicate page is ready
-      const hasContent = document.querySelector('article, main, [role="main"], .content, .slds-rich-text-editor__output, .uiOutputRichText, .forceOutputRichText');
-      if (hasContent && document.body) {
-        // Additional check: ensure body has some content
-        if (document.body.children.length > 0) {
-          console.log('[StickyNotes] DOM is ready');
-          return true;
-        }
-      }
-      // Wait 200ms before next check
-      await new Promise(resolve => setTimeout(resolve, 200));
+  async function waitForDOMReady(maxWait = 1500) {
+    if (document.readyState !== 'loading' && document.body &&
+        (document.body.children.length > 0 || (document.body.textContent || '').trim().length > 0)) {
+      return true;
     }
-    
-    console.warn('[StickyNotes] DOM readiness timeout after', maxWait, 'ms');
-    return false; // Timeout
+
+    const startTime = Date.now();
+    while (Date.now() - startTime < maxWait) {
+      if (document.body && (document.body.children.length > 0 || (document.body.textContent || '').trim().length > 0)) {
+        return true;
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    return Boolean(document.body);
   }
 
   /**

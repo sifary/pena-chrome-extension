@@ -18,13 +18,40 @@ function record(name, passed, detail = '') {
 function startStaticServer() {
   return new Promise((resolve) => {
     const html = fs.readFileSync(TEST_PAGE_PATH, 'utf8');
+    const privacyHtml = fs.readFileSync(path.join(ROOT_DIR, 'privacy-policy.html'), 'utf8');
+    const flexHostHtml = `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Flex Host Layout Fixture</title>
+    <style>
+      html { display: flex; justify-content: center; background: #f8fafc; }
+      body { display: flex; flex-direction: column; width: 700px; margin: 24px 0; padding: 60px 24px 40px; background: #ffffff; box-sizing: border-box; }
+      h1 { margin: 0 0 12px; }
+    </style>
+  </head>
+  <body>
+    <h1 id="flex-heading">Flex Host Page</h1>
+    <p>Verifies out-of-flow Shadow DOM hosts never affect flex html/body layouts or >= 48px host padding.</p>
+  </body>
+</html>`;
     const server = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(html);
+      if (req.url && req.url.startsWith('/privacy-policy.html')) {
+        res.end(privacyHtml);
+      } else if (req.url && req.url.startsWith('/flex-host.html')) {
+        res.end(flexHostHtml);
+      } else {
+        res.end(html);
+      }
     });
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
-      resolve({ server, url: `http://127.0.0.1:${addr.port}/test-page.html` });
+      resolve({
+        server,
+        url: `http://127.0.0.1:${addr.port}/test-page.html`,
+        baseUrl: `http://127.0.0.1:${addr.port}`
+      });
     });
   });
 }
@@ -125,7 +152,7 @@ function resolveChromiumExecutable() {
 
 async function main() {
   fs.rmSync(USER_DATA_DIR, { recursive: true, force: true });
-  const { server, url: testUrl } = await startStaticServer();
+  const { server, url: testUrl, baseUrl } = await startStaticServer();
   let context;
 
   try {
@@ -2541,6 +2568,126 @@ async function main() {
       record('22. ESB security surface, Top Banner dynamic logo, OPEN_TAB protocol guard & docs/ audit', true);
     } catch (err) {
       record('22. ESB security surface, Top Banner dynamic logo, OPEN_TAB protocol guard & docs/ audit', false, err.message);
+    }
+
+    // 23. Zero Host-Page Post-Load Layout Shift (privacy-policy.html centered body, flex html/body, reversible pinned banner)
+    let layoutPage = null;
+    let flexPage = null;
+    try {
+      await sw.evaluate(async () => {
+        await chrome.storage.local.remove(['exl_hl_banner_whitelist', 'exl_hl_banner_mode', 'exl_hl_banner_dismissals', 'exl_hl_banner_page_dismissals']);
+      });
+
+      layoutPage = await context.newPage();
+      await layoutPage.setViewportSize({ width: 1280, height: 800 });
+      await layoutPage.goto(`${baseUrl}/privacy-policy.html`, { waitUntil: 'domcontentloaded' });
+      await layoutPage.waitForSelector('#pena-floating-corner-host [data-action="toggle"]', { state: 'visible', timeout: 8000 });
+      await layoutPage.waitForTimeout(350);
+
+      const defaultMetrics = await layoutPage.evaluate(() => {
+        const bodyRect = document.body.getBoundingClientRect();
+        const h1Rect = document.querySelector('h1').getBoundingClientRect();
+        const cs = getComputedStyle(document.body);
+        const fcHost = document.getElementById('pena-floating-corner-host');
+        const hlHost = document.getElementById('pena-highlighter-overlay-host');
+        return {
+          hasBannerInDom: Boolean(document.getElementById('exl-hl-banner')),
+          hasHiddenAttr: document.body.hasAttribute('data-exl-hl-banner-hidden'),
+          bodyLeft: Math.round(bodyRect.left),
+          h1Left: Math.round(h1Rect.left),
+          paddingTop: parseFloat(cs.paddingTop),
+          paddingLeft: parseFloat(cs.paddingLeft),
+          paddingRight: parseFloat(cs.paddingRight),
+          marginLeft: parseFloat(cs.marginLeft),
+          marginRight: parseFloat(cs.marginRight),
+          scrollOverflow: document.documentElement.scrollWidth > window.innerWidth,
+          fcPos: fcHost ? getComputedStyle(fcHost).position : null,
+          fcEvents: fcHost ? getComputedStyle(fcHost).pointerEvents : null,
+          hlPos: hlHost ? getComputedStyle(hlHost).position : null,
+          hlEvents: hlHost ? getComputedStyle(hlHost).pointerEvents : null
+        };
+      });
+
+      assert.equal(defaultMetrics.hasBannerInDom, false, 'Top Banner must be lazy-created and absent on default Floating Corner load');
+      assert.equal(defaultMetrics.hasHiddenAttr, false, 'Must not set data-exl-hl-banner-hidden on body');
+      assert.ok(defaultMetrics.bodyLeft > 150, `Expected privacy-policy.html centered body (left > 150px), shifted left to ${defaultMetrics.bodyLeft}px`);
+      assert.ok(Math.abs(defaultMetrics.h1Left - (defaultMetrics.bodyLeft + 20)) <= 1, `Expected h1 aligned with 20px body padding, got ${JSON.stringify(defaultMetrics)}`);
+      assert.equal(defaultMetrics.paddingTop, 32, `Expected untouched body paddingTop=32px, got ${defaultMetrics.paddingTop}px`);
+      assert.equal(defaultMetrics.paddingLeft, 20, `Expected untouched body paddingLeft=20px, got ${defaultMetrics.paddingLeft}px`);
+      assert.equal(defaultMetrics.paddingRight, 20, `Expected untouched body paddingRight=20px, got ${defaultMetrics.paddingRight}px`);
+      assert.ok(defaultMetrics.marginLeft > 150 && defaultMetrics.marginRight > 150, `Expected auto-centered margins > 150px, got L=${defaultMetrics.marginLeft} R=${defaultMetrics.marginRight}`);
+      assert.equal(defaultMetrics.scrollOverflow, false, 'Extension must not introduce horizontal scrollbar overflow');
+      assert.equal(defaultMetrics.fcPos, 'fixed', 'Floating corner host must be position:fixed');
+      assert.equal(defaultMetrics.fcEvents, 'none', 'Floating corner host must be pointer-events:none');
+      assert.equal(defaultMetrics.hlPos, 'fixed', 'Highlighter overlay host must be position:fixed');
+      assert.equal(defaultMetrics.hlEvents, 'none', 'Highlighter overlay host must be pointer-events:none');
+
+      // Pin Top Banner explicitly -> body must stay horizontally centered (Δleft = 0) with additive +48px paddingTop (32 -> 80)
+      await layoutPage.locator('#pena-floating-corner-host [data-action="toggle"]').click();
+      await layoutPage.locator('#pena-floating-corner-host [data-util-id="pin-banner"]').click();
+      await layoutPage.waitForSelector('#exl-hl-banner', { state: 'visible', timeout: 5000 });
+      await layoutPage.waitForTimeout(250);
+
+      const pinnedMetrics = await layoutPage.evaluate(() => {
+        const bodyRect = document.body.getBoundingClientRect();
+        const cs = getComputedStyle(document.body);
+        return {
+          bodyLeft: Math.round(bodyRect.left),
+          paddingTop: parseFloat(cs.paddingTop),
+          paddingLeft: parseFloat(cs.paddingLeft),
+          paddingRight: parseFloat(cs.paddingRight)
+        };
+      });
+      assert.ok(Math.abs(pinnedMetrics.bodyLeft - defaultMetrics.bodyLeft) <= 1, `Pinned banner shifted body horizontally: ${defaultMetrics.bodyLeft}px -> ${pinnedMetrics.bodyLeft}px`);
+      assert.equal(pinnedMetrics.paddingLeft, 20, `Pinned banner clobbered paddingLeft: ${pinnedMetrics.paddingLeft}px`);
+      assert.equal(pinnedMetrics.paddingRight, 20, `Pinned banner clobbered paddingRight: ${pinnedMetrics.paddingRight}px`);
+      assert.equal(pinnedMetrics.paddingTop, 80, `Expected additive pinned paddingTop=80px (32+48), got ${pinnedMetrics.paddingTop}px`);
+
+      // Close Top Banner -> exact original paddingTop=32px restored (never 0px) and centered body untouched
+      await layoutPage.locator('#exl-hl-banner .exl-hl-banner-close-btn').click();
+      await layoutPage.waitForTimeout(450);
+
+      const restoredMetrics = await layoutPage.evaluate(() => {
+        const bodyRect = document.body.getBoundingClientRect();
+        const cs = getComputedStyle(document.body);
+        return {
+          bodyLeft: Math.round(bodyRect.left),
+          paddingTop: parseFloat(cs.paddingTop),
+          paddingLeft: parseFloat(cs.paddingLeft),
+          paddingRight: parseFloat(cs.paddingRight)
+        };
+      });
+      assert.ok(Math.abs(restoredMetrics.bodyLeft - defaultMetrics.bodyLeft) <= 1, `Closing banner shifted body horizontally: ${defaultMetrics.bodyLeft}px -> ${restoredMetrics.bodyLeft}px`);
+      assert.equal(restoredMetrics.paddingTop, 32, `Closing banner must restore original paddingTop=32px (not 0), got ${restoredMetrics.paddingTop}px`);
+
+      // Verify flex html/body host with >= 48px padding-top & margin-top stays untouched
+      flexPage = await context.newPage();
+      await flexPage.setViewportSize({ width: 1280, height: 800 });
+      await flexPage.goto(`${baseUrl}/flex-host.html`, { waitUntil: 'domcontentloaded' });
+      await flexPage.waitForSelector('#pena-floating-corner-host [data-action="toggle"]', { state: 'visible', timeout: 8000 });
+      await flexPage.waitForTimeout(350);
+
+      const flexMetrics = await flexPage.evaluate(() => {
+        const bodyRect = document.body.getBoundingClientRect();
+        const cs = getComputedStyle(document.body);
+        return {
+          bodyLeft: Math.round(bodyRect.left),
+          paddingTop: parseFloat(cs.paddingTop),
+          marginTop: parseFloat(cs.marginTop),
+          scrollOverflow: document.documentElement.scrollWidth > window.innerWidth
+        };
+      });
+      assert.ok(flexMetrics.bodyLeft > 250, `Expected flex-centered 700px body at ~290px, got ${flexMetrics.bodyLeft}px`);
+      assert.equal(flexMetrics.paddingTop, 60, `Expected untouched >=48px host paddingTop=60px, got ${flexMetrics.paddingTop}px`);
+      assert.equal(flexMetrics.marginTop, 24, `Expected untouched host marginTop=24px, got ${flexMetrics.marginTop}px`);
+      assert.equal(flexMetrics.scrollOverflow, false, 'Flex host page must have zero horizontal overflow');
+
+      record('23. Zero host-page post-load layout shift (privacy-policy.html, flex host & reversible banner)', true, `bodyLeft=${defaultMetrics.bodyLeft}px flexLeft=${flexMetrics.bodyLeft}px`);
+    } catch (err) {
+      record('23. Zero host-page post-load layout shift (privacy-policy.html, flex host & reversible banner)', false, err.message);
+    } finally {
+      if (layoutPage) await layoutPage.close().catch(() => {});
+      if (flexPage) await flexPage.close().catch(() => {});
     }
   } finally {
     if (context) await context.close().catch(() => {});

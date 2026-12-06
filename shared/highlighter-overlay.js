@@ -117,6 +117,15 @@
   const OVERLAY_SHADOW_CSS = `
     :host {
       all: initial !important;
+      position: fixed !important;
+      inset: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+      overflow: visible !important;
+      background: transparent !important;
+      pointer-events: none !important;
+      z-index: 2147483647 !important;
       display: block !important;
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
       font-size: 13px !important;
@@ -475,6 +484,7 @@
       this.host = document.createElement('div');
       this.host.id = 'pena-highlighter-overlay-host';
       this.host.setAttribute('data-ui-chrome', 'true');
+      this.host.style.cssText = 'all:initial !important;position:fixed !important;inset:0 !important;margin:0 !important;padding:0 !important;border:0 !important;overflow:visible !important;background:transparent !important;z-index:2147483647 !important;pointer-events:none !important;';
       (document.documentElement || document.body).appendChild(this.host);
 
       this.shadow = this.host.attachShadow({ mode: 'open' });

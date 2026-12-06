@@ -4,79 +4,11 @@
  * Adapted to match persistentBanner.js styling for consistency
  */
 
-/* ========== PAGE LAYOUT ADJUSTMENT ========== */
-/* These styles ensure page content shifts down to accommodate banner */
-/* Applied early to prevent layout shifts */
-/* NOTE: Fixed header adjustments are handled via JavaScript for better compatibility */
-/* IMPORTANT: All rules are scoped to only apply when highlighter banner is present */
-
-/* Primary strategy: Add padding to body only (not margin to avoid double spacing) */
-/* Only apply when banner is visible (has .exl-hl-banner element) */
-body:has(.exl-hl-banner):not([data-exl-hl-banner-hidden]) {
-  padding-top: 48px !important;
-  margin-top: 0 !important;
-}
-
-/* Ensure body margin-top is removed when banner is hidden */
-body[data-exl-hl-banner-hidden] {
-  padding-top: 0 !important;
-  margin-top: 0 !important;
-}
-
-/* Also ensure html element has no top spacing when banner is hidden */
-html:has(body[data-exl-hl-banner-hidden]) {
-  margin-top: 0 !important;
-  padding-top: 0 !important;
-}
-
-/* Fallback for browsers without :has() support */
-body[data-exl-hl-banner-hidden] ~ * {
-  margin-top: 0 !important;
-}
-
-/* Ensure html element doesn't have conflicting margins - only when highlighter is active */
-html:has(body:has(.exl-hl-banner)),
-html:has(body[data-exl-hl-banner-hidden]) {
-  margin-top: 0 !important;
-  padding-top: 0 !important;
-}
-
-/* Additional fix: ensure no gaps when banner is hidden */
-/* Only apply when highlighter has been activated (data attribute present) */
-body[data-exl-hl-banner-hidden] > *:first-child {
-  margin-top: 0 !important;
-  padding-top: 0 !important;
-}
-
-/* Prevent white gaps - handle common first-child margin issues */
-/* Only apply when banner is visible (not hidden) - scoped to avoid affecting sites without banner */
-body:not([data-exl-hl-banner-hidden]):has(.exl-hl-banner) > *:first-child {
-  margin-top: 0 !important;
-}
-
-/* Prevent white overlay by ensuring body background extends */
-/* Only apply when highlighter feature is active */
-body:has(.exl-hl-banner),
-body[data-exl-hl-banner-hidden] {
-  background-attachment: fixed !important;
-}
-
-/* Ensure no double spacing from html margin - only when highlighter is active */
-/* Scoped to avoid affecting sites without the highlighter banner */
-html:has(body:has(.exl-hl-banner)),
-html:has(body[data-exl-hl-banner-hidden]) {
-  margin: 0 !important;
-  padding-left: 0 !important;
-  padding-right: 0 !important;
-  padding-top: 0 !important;
-}
-
-body:has(.exl-hl-banner),
-body[data-exl-hl-banner-hidden] {
-  margin: 0 !important;
-  padding-left: 0 !important;
-  padding-right: 0 !important;
-}
+/* ========== HOST PAGE LAYOUT ISOLATION ========== */
+/* Never mutate host <html> or <body> margins, horizontal padding, background-attachment,
+ * or first-child spacing in global CSS. When the Top Banner is explicitly pinned/visible,
+ * content_script_highlighter.js applies a strictly reversible additive padding-top to <body>
+ * without touching margin-left/right, padding-left/right, or <html>. */
 
 /* ========== STICKY BANNER (Unified Pena Dark-Glass Style) ========== */
 .exl-hl-banner {
@@ -1519,10 +1451,10 @@ body[data-exl-hl-banner-hidden] {
   font-size: 12px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   max-width: 300px;
-  animation: slideInUp 0.3s ease-out;
+  animation: exl-hl-slide-in-up 0.3s ease-out;
 }
 
-@keyframes slideInUp {
+@keyframes exl-hl-slide-in-up {
   from {
     transform: translateY(100%);
     opacity: 0;
@@ -1533,7 +1465,7 @@ body[data-exl-hl-banner-hidden] {
   }
 }
 
-@keyframes slideOutDown {
+@keyframes exl-hl-slide-out-down {
   from {
     transform: translateY(0);
     opacity: 1;
@@ -1592,10 +1524,10 @@ body[data-exl-hl-banner-hidden] {
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: fadeIn 0.2s ease-out;
+  animation: exl-hl-fade-in-modal 0.2s ease-out;
 }
 
-@keyframes fadeIn {
+@keyframes exl-hl-fade-in-modal {
   from {
     opacity: 0;
   }
@@ -1612,11 +1544,11 @@ body[data-exl-hl-banner-hidden] {
   width: 90%;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   color: #ffffff;
-  animation: slideUp 0.3s ease-out;
+  animation: exl-hl-slide-up-modal 0.3s ease-out;
   border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
-@keyframes slideUp {
+@keyframes exl-hl-slide-up-modal {
   from {
     transform: translateY(20px);
     opacity: 0;
@@ -1705,10 +1637,10 @@ body[data-exl-hl-banner-hidden] {
 }
 
 .exl-bookmark-modal-content {
-  animation: slideIn 0.2s ease-out;
+  animation: exl-hl-slide-in-modal 0.2s ease-out;
 }
 
-@keyframes slideIn {
+@keyframes exl-hl-slide-in-modal {
   from {
     opacity: 0;
     transform: translateY(-20px);
@@ -2012,10 +1944,10 @@ body[data-exl-hl-banner-hidden] {
 .exl-lazy-img {
   background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
   background-size: 200% 100%;
-  animation: loading 1.5s infinite;
+  animation: exl-hl-shimmer-loading 1.5s infinite;
 }
 
-@keyframes loading {
+@keyframes exl-hl-shimmer-loading {
   0% {
     background-position: 200% 0;
   }
@@ -2042,10 +1974,10 @@ body[data-exl-hl-banner-hidden] {
 
 /* Conflict resolution toast */
 .exl-conflict-toast {
-  animation: slideIn 0.3s ease-out;
+  animation: exl-hl-slide-in-right 0.3s ease-out;
 }
 
-@keyframes slideIn {
+@keyframes exl-hl-slide-in-right {
   from {
     transform: translateX(100%);
     opacity: 0;
@@ -2056,7 +1988,7 @@ body[data-exl-hl-banner-hidden] {
   }
 }
 
-@keyframes slideOut {
+@keyframes exl-hl-slide-out-right {
   from {
     transform: translateX(0);
     opacity: 1;

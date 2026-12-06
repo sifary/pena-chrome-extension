@@ -16,8 +16,17 @@
 
   const PROMPT_CSS = `
     :host {
-      all: initial;
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      all: initial !important;
+      position: fixed !important;
+      inset: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+      overflow: visible !important;
+      background: transparent !important;
+      pointer-events: none !important;
+      z-index: 2147483647 !important;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif !important;
       color-scheme: dark;
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -227,6 +236,8 @@
       if (this.host) return;
       this.host = document.createElement('div');
       this.host.setAttribute('data-tm-prompt-host', 'true');
+      this.host.setAttribute('data-ui-chrome', 'true');
+      this.host.style.cssText = 'all:initial !important;position:fixed !important;inset:0 !important;margin:0 !important;padding:0 !important;border:0 !important;overflow:visible !important;background:transparent !important;z-index:2147483647 !important;pointer-events:none !important;';
       this.shadow = this.host.attachShadow({ mode: 'open' });
 
       const style = document.createElement('style');
@@ -243,7 +254,7 @@
       this.slot.className = 'tm-slot';
       this.layer.appendChild(this.slot);
       this.shadow.appendChild(this.layer);
-      (document.body || document.documentElement).appendChild(this.host);
+      (document.documentElement || document.body).appendChild(this.host);
     }
 
     _showTopLayer() {

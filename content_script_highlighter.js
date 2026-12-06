@@ -1,51 +1,9 @@
 /**
  * Highlighter Content Script Controller
- * Orchestrates highlighter, sticky notes, and bookmark manager
- * Only active on support sites when feature is enabled
+ * Orchestrates highlighter, sticky notes, bookmark manager, floating corner, and optional top banner.
+ * Zero host-page layout shift on default page loads: banner is created lazily only when pinned,
+ * and Shadow DOM hosts are mounted strictly out-of-flow.
  */
-
-/**
- * Early page layout adjustment
- * Runs immediately when script loads to prevent layout shift
- * Applied optimistically, removed if feature is disabled
- * 
- * Best Practices:
- * - Uses CSS injection via style tag (CSP compliant)
- * - Module-scoped state tracking (no global pollution)
- * - Idempotent (checks before applying)
- * - Error handling with try-catch
- */
-(function earlyLayoutAdjustment() {
-  'use strict';
-  
-  // Constants
-  const STATE_FLAG = '__exlHlEarlyLayoutApplied';
-  
-  // Check if already applied (idempotency)
-  if (window[STATE_FLAG]) {
-    return;
-  }
-
-  // Determine session type using Navigation Timing API
-  try {
-    const navEntry = performance.getEntriesByType("navigation")[0];
-    const isNewSession = !sessionStorage.getItem('session_active');
-
-    if (isNewSession) {
-        console.log("This is a completely new tab/window session.");
-        sessionStorage.setItem('session_active', 'true');
-    } else if (navEntry && navEntry.type === 'reload') {
-        console.log("This is a refresh within an existing tab session.");
-    } else if (navEntry && (navEntry.type === 'navigate' || navEntry.type === 'back_forward')) {
-        console.log("This is navigation within the same tab, but not a simple refresh.");
-    };
-  } catch (e) {
-    // Ignore errors in session detection
-  }
-  
-  // No hardcoded corporate domains; banner defaults to floating button unless user pins/whitelists a site.
-  window[STATE_FLAG] = true;
-})();
 
 (function() {
   'use strict';
@@ -107,6 +65,15 @@
     },
     floatingButtonPosition: { x: null, y: null },
     recordingStatusHandler: null,
+    _appliedBodyPadding: { applied: false, origValue: '', origPriority: '' },
+
+    isBannerVisible() {
+      return Boolean(
+        this.bannerElement &&
+        this.bannerElement.isConnected &&
+        this.bannerElement.style.display !== 'none'
+      );
+    },
 
     /**
      * Safe storage helpers to tolerate invalidated contexts
@@ -197,18 +164,8 @@
         const enabled = await this.isFeatureEnabled();
         if (!enabled) {
           console.log('[HighlighterController] Feature disabled in settings');
-          
-          // Remove early layout adjustment if it was applied
           this.removeEarlyLayoutAdjustment();
           return; // Early return (best practice)
-        }
-
-        // Feature is enabled - ensure early layout adjustment is still applied
-        // (it should already be, but ensure it's there as fallback)
-        const STATE_FLAG = '__exlHlEarlyLayoutApplied';
-        if (!window[STATE_FLAG]) {
-          // Early adjustment wasn't applied - apply it now
-          this.adjustPageLayout(true);
         }
 
         // Run data migration before initializing modules (best practice: migrate before use)
@@ -265,30 +222,11 @@
           this.hideFloatingButton();
           this.hideFloatingBanner();
         } else {
-          console.log('[HighlighterController] Banner should not show:', bannerResult.reason);
-          // Banner should not show - create it but keep it hidden, show floating button instead
-          this.createBanner();
+          console.log('[HighlighterController] Banner not pinned for site:', bannerResult.reason);
+          // Lazy-create banner: do NOT inject hidden #exl-hl-banner or mutate host body/html layout
           this.setupListeners();
-          
-          // Hide banner but keep it in DOM (for potential reactivation)
-          if (this.bannerElement) {
-            this.bannerElement.style.display = 'none';
-          }
-          // Mark body as having hidden banner
-          if (document.body) {
-            document.body.setAttribute('data-exl-hl-banner-hidden', 'true');
-          }
-          this.adjustPageLayout(false);
-          this.removeEarlyLayoutAdjustment();
-          this.removeFixedElementAdjustments();
-          
-          // Ensure gaps are removed without clobbering host site's own CSS
-          setTimeout(() => {
-            this.removeEarlyLayoutAdjustment();
-            this.removeFixedElementAdjustments();
-          }, 100);
-          
-          // Show floating button (for non-default/non-whitelisted sites or dismissed sites)
+
+          // Show floating button (out-of-flow Shadow DOM host; zero host layout shift)
           if (this.bannerMode !== 'sticky') {
             await this.checkAndShowFloatingButton();
           }
@@ -1161,15 +1099,17 @@
       // Ensure banner height is at least 48px
       this.ensureBannerHeight();
 
-      // Adjust page content to avoid banner overlap
+      // Adjust page content to avoid banner overlap (additive top padding only, zero horizontal shift)
       this.adjustPageLayout(true);
 
       // Handle "skip to main content" links that might overlap
       this.handleSkipToContentLinks();
 
-      // Also adjust fixed elements after banner is inserted (in case DOM changed)
+      // Also adjust fixed elements after banner is inserted (only if still visible)
       setTimeout(() => {
-        this.adjustFixedElements();
+        if (this.isBannerVisible()) {
+          this.adjustFixedElements();
+        }
       }, 200);
     },
 
@@ -1207,6 +1147,7 @@
      * We hide them or adjust their position to prevent overlap
      */
     handleSkipToContentLinks() {
+      if (!this.isBannerVisible()) return;
       try {
         // Common patterns for skip links
         const skipLinkSelectors = [
@@ -1268,19 +1209,21 @@
                 style.opacity !== '0' &&
                 (position === 'fixed' || position === 'absolute') &&
                 (isNaN(top) || top < 50)) {
-              
-              // Hide the link to prevent overlap
-              // We use display: none but preserve it in DOM for accessibility
-              link.style.setProperty('display', 'none', 'important');
-              link.setAttribute('data-exl-hl-skip-link-hidden', 'true');
-              
-              console.log('[HighlighterController] Hidden skip link to prevent header overlap:', link);
+              if (!link.hasAttribute('data-exl-hl-skip-link-hidden')) {
+                link.setAttribute('data-exl-hl-orig-display', link.style.getPropertyValue('display'));
+                link.setAttribute('data-exl-hl-orig-display-prio', link.style.getPropertyPriority('display'));
+                link.style.setProperty('display', 'none', 'important');
+                link.setAttribute('data-exl-hl-skip-link-hidden', 'true');
+                console.log('[HighlighterController] Hidden skip link to prevent header overlap:', link);
+              }
             } else if (position === 'fixed' && !isNaN(top) && top < 50) {
-              // If it's fixed but not overlapping yet, move it down
-              link.style.setProperty('top', '48px', 'important');
-              link.setAttribute('data-exl-hl-skip-link-adjusted', 'true');
-              
-              console.log('[HighlighterController] Adjusted skip link position:', link);
+              if (!link.hasAttribute('data-exl-hl-skip-link-adjusted')) {
+                link.setAttribute('data-exl-hl-orig-top', link.style.getPropertyValue('top'));
+                link.setAttribute('data-exl-hl-orig-top-prio', link.style.getPropertyPriority('top'));
+                link.style.setProperty('top', '48px', 'important');
+                link.setAttribute('data-exl-hl-skip-link-adjusted', 'true');
+                console.log('[HighlighterController] Adjusted skip link position:', link);
+              }
             }
           } catch (error) {
             console.error('[HighlighterController] Error handling skip link:', error);
@@ -1300,17 +1243,27 @@
      */
     restoreSkipToContentLinks() {
       try {
-        // Restore hidden skip links
+        // Restore hidden skip links to exact original inline style
         const hiddenLinks = document.querySelectorAll('[data-exl-hl-skip-link-hidden]');
         hiddenLinks.forEach(link => {
-          link.style.removeProperty('display');
+          const orig = link.getAttribute('data-exl-hl-orig-display');
+          const prio = link.getAttribute('data-exl-hl-orig-display-prio') || '';
+          if (orig) link.style.setProperty('display', orig, prio);
+          else link.style.removeProperty('display');
+          link.removeAttribute('data-exl-hl-orig-display');
+          link.removeAttribute('data-exl-hl-orig-display-prio');
           link.removeAttribute('data-exl-hl-skip-link-hidden');
         });
         
-        // Restore adjusted skip links
+        // Restore adjusted skip links to exact original inline style
         const adjustedLinks = document.querySelectorAll('[data-exl-hl-skip-link-adjusted]');
         adjustedLinks.forEach(link => {
-          link.style.removeProperty('top');
+          const orig = link.getAttribute('data-exl-hl-orig-top');
+          const prio = link.getAttribute('data-exl-hl-orig-top-prio') || '';
+          if (orig) link.style.setProperty('top', orig, prio);
+          else link.style.removeProperty('top');
+          link.removeAttribute('data-exl-hl-orig-top');
+          link.removeAttribute('data-exl-hl-orig-top-prio');
           link.removeAttribute('data-exl-hl-skip-link-adjusted');
         });
         
@@ -1370,35 +1323,18 @@
         this.bannerElement.style.transition = 'transform 0.3s ease-out, opacity 0.3s ease-out';
         this.bannerElement.style.transform = 'translateY(-100%)';
         this.bannerElement.style.opacity = '0';
-        
-        // Mark body as having hidden banner
-        if (document.body) {
-          document.body.setAttribute('data-exl-hl-banner-hidden', 'true');
-        }
-        
         setTimeout(() => {
           if (this.bannerElement) {
             this.bannerElement.style.display = 'none';
           }
         }, 300);
       }
-      
-      // Remove layout adjustment
+      if (document.body) {
+        document.body.removeAttribute('data-exl-hl-banner-hidden');
+      }
+
+      // Restore exact saved host layout without clobbering host margins/paddings
       this.adjustPageLayout(false);
-      this.removeEarlyLayoutAdjustment();
-      
-      // Force cleanup of any remaining margin-top on body
-      // Use setTimeout to ensure this happens after other cleanup
-      setTimeout(() => {
-        if (document.body) {
-          const computedMargin = parseInt(window.getComputedStyle(document.body).marginTop, 10);
-          if (!isNaN(computedMargin) && computedMargin >= 48) {
-            document.body.style.setProperty('margin-top', '0', 'important');
-            document.body.style.marginTop = '';
-            console.log('[HighlighterController] Force-removed remaining body margin-top');
-          }
-        }
-      }, 100);
       
       // Show floating button if appropriate for this domain
       this.checkAndShowFloatingButton();
@@ -1492,16 +1428,14 @@
         this.bannerElement.style.transition = 'transform 0.3s ease-out, opacity 0.3s ease-out';
         this.bannerElement.style.transform = 'translateY(-100%)';
         this.bannerElement.style.opacity = '0';
-        
-        if (document.body) {
-          document.body.setAttribute('data-exl-hl-banner-hidden', 'true');
-        }
-        
         setTimeout(() => {
           if (this.bannerElement) {
             this.bannerElement.style.display = 'none';
           }
         }, 300);
+      }
+      if (document.body) {
+        document.body.removeAttribute('data-exl-hl-banner-hidden');
       }
       
       // Handle based on choice
@@ -1525,20 +1459,8 @@
           break;
       }
       
-      // Remove layout adjustment
+      // Restore exact saved host layout without clobbering host margins/paddings
       this.adjustPageLayout(false);
-      this.removeEarlyLayoutAdjustment();
-      
-      // Cleanup margin
-      setTimeout(() => {
-        if (document.body) {
-          const computedMargin = parseInt(window.getComputedStyle(document.body).marginTop, 10);
-          if (!isNaN(computedMargin) && computedMargin >= 48) {
-            document.body.style.setProperty('margin-top', '0', 'important');
-            document.body.style.marginTop = '';
-          }
-        }
-      }, 100);
       
       // Show floating button
       this.checkAndShowFloatingButton();
@@ -1659,18 +1581,24 @@
       const hostEl = document.createElement('div');
       hostEl.id = 'pena-floating-corner-host';
       hostEl.setAttribute('data-ui-chrome', 'true');
-      Object.assign(hostEl.style, {
-        all: 'initial',
-        position: 'fixed',
-        inset: '0',
-        zIndex: '2147483647',
-        pointerEvents: 'none'
-      });
+      hostEl.style.cssText = 'all:initial !important;position:fixed !important;inset:0 !important;margin:0 !important;padding:0 !important;border:0 !important;overflow:visible !important;background:transparent !important;z-index:2147483647 !important;pointer-events:none !important;';
 
       const shadowRoot = hostEl.attachShadow({ mode: 'open' });
       const styleTag = document.createElement('style');
       styleTag.textContent = `
-        :host { all: initial; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        :host {
+          all: initial !important;
+          position: fixed !important;
+          inset: 0 !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          border: 0 !important;
+          overflow: visible !important;
+          background: transparent !important;
+          pointer-events: none !important;
+          z-index: 2147483647 !important;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+        }
         * { box-sizing: border-box; }
         .fc-root { position: fixed !important; pointer-events: auto; }
         ${PenaV2.FLOATING_MENU_CSS || ''}
@@ -2684,21 +2612,15 @@
       // Show sticky banner
       if (!this.bannerElement) {
         this.createBanner();
-        this.setupListeners();
       }
       
       if (this.bannerElement) {
         this.bannerElement.style.display = 'block';
         this.bannerElement.classList.add('sticky-mode');
-        
-        // Mark body
         if (document.body) {
           document.body.removeAttribute('data-exl-hl-banner-hidden');
         }
-
-        // Ensure no layout adjustments are applied (sticky mode overlays content)
-        this.adjustPageLayout(false);
-        this.removeFixedElementAdjustments();
+        this.adjustPageLayout(true);
       }
 
       // Save mode
@@ -2715,15 +2637,11 @@
       if (this.bannerElement) {
         this.bannerElement.style.display = 'none';
         this.bannerElement.classList.remove('sticky-mode');
-        
-        // Mark body
         if (document.body) {
-          document.body.setAttribute('data-exl-hl-banner-hidden', 'true');
+          document.body.removeAttribute('data-exl-hl-banner-hidden');
         }
-        
-        // Remove all layout adjustments
+        // Restore exact saved host layout
         this.adjustPageLayout(false);
-        this.removeFixedElementAdjustments();
       }
 
       // Show floating button
@@ -3409,10 +3327,8 @@
       const ADJUSTMENT_ATTR = 'data-exl-hl-adjusted';
       
       try {
-        // Only adjust when banner (or early padding) is actually in play
-        const bannerActive = !!(this.bannerElement && this.bannerElement.isConnected && this.bannerElement.offsetParent !== null);
-        const earlyApplied = !!window.__exlHlEarlyLayoutApplied;
-        if (!bannerActive && !earlyApplied) {
+        // Strictly require the top banner to be actively visible
+        if (!this.isBannerVisible()) {
           return;
         }
 
@@ -3421,11 +3337,18 @@
         const fixedElements = [];
         
         allElements.forEach(el => {
-          // Skip if already adjusted or if it's our banner
+          // Skip if already adjusted or if it's our own extension UI / Shadow DOM host
           if (el.hasAttribute(ADJUSTMENT_ATTR) || 
+              el.hasAttribute('data-ui-chrome') ||
+              el.hasAttribute('data-tm-prompt-host') ||
               el.id === 'exl-hl-banner' || 
+              el.id === 'pena-floating-corner-host' ||
+              el.id === 'pena-highlighter-overlay-host' ||
+              el.id === 'pena-recording-pill' ||
+              el.id === 'exl-annotation-modal' ||
               el.classList.contains('exl-hl-banner') ||
-              el.closest(`[${ADJUSTMENT_ATTR}]`)) {
+              el.classList.contains('exl-hl-note') ||
+              el.closest(`[${ADJUSTMENT_ATTR}], #exl-hl-banner, #pena-floating-corner-host, #pena-highlighter-overlay-host, [data-ui-chrome="true"]`)) {
             return;
           }
           
@@ -3440,13 +3363,15 @@
           }
         });
         
-        // Adjust fixed elements
+        // Adjust fixed elements while recording their exact original inline top
         fixedElements.forEach(el => {
           const currentTop = parseInt(window.getComputedStyle(el).top, 10);
           const newTop = isNaN(currentTop) || currentTop >= BANNER_HEIGHT_PX 
             ? BANNER_HEIGHT_PX 
             : currentTop + BANNER_HEIGHT_PX;
           
+          el.setAttribute('data-exl-hl-orig-top', el.style.getPropertyValue('top'));
+          el.setAttribute('data-exl-hl-orig-top-prio', el.style.getPropertyPriority('top'));
           el.style.setProperty('top', `${newTop}px`, 'important');
           el.setAttribute(ADJUSTMENT_ATTR, 'true');
         });
@@ -3460,7 +3385,7 @@
     },
 
     /**
-     * Remove adjustments from fixed elements
+     * Remove adjustments from fixed elements (restores exact saved inline top)
      */
     removeFixedElementAdjustments() {
       const ADJUSTMENT_ATTR = 'data-exl-hl-adjusted';
@@ -3468,7 +3393,15 @@
       try {
         const adjustedElements = document.querySelectorAll(`[${ADJUSTMENT_ATTR}]`);
         adjustedElements.forEach(el => {
-          el.style.removeProperty('top');
+          const orig = el.getAttribute('data-exl-hl-orig-top');
+          const prio = el.getAttribute('data-exl-hl-orig-top-prio') || '';
+          if (orig) {
+            el.style.setProperty('top', orig, prio);
+          } else {
+            el.style.removeProperty('top');
+          }
+          el.removeAttribute('data-exl-hl-orig-top');
+          el.removeAttribute('data-exl-hl-orig-top-prio');
           el.removeAttribute(ADJUSTMENT_ATTR);
         });
         
@@ -3481,161 +3414,53 @@
     },
 
     /**
-     * Adjust page layout to avoid banner overlap
-     * Enhanced to handle various page structures more robustly
-     * Uses padding only (not margin) to avoid double spacing
-     * Note: Early layout adjustment may already be applied
-     * Follows best practices: constants, element checks, error handling
+     * Adjust page layout ONLY for an actively visible Top Banner.
+     * Applies strictly reversible additive body padding-top (+48px) and NEVER touches
+     * margin-left/right, margin-top, padding-left/right, html, or body > *:first-child.
      */
     adjustPageLayout(apply) {
-      const BANNER_HEIGHT_PX = 48; // 3rem = 48px (constant, not magic number)
+      const BANNER_HEIGHT_PX = 48;
       const EARLY_STYLE_ID = 'exl-hl-early-layout';
-      const STATE_FLAG = '__exlHlEarlyLayoutApplied';
       
       try {
+        const earlyStyle = document.getElementById(EARLY_STYLE_ID);
+        if (earlyStyle) earlyStyle.remove();
+
         if (apply) {
-          // Eliminate gap: We do not apply padding-top. 
-          // We ensure no gap is present even when banner is active.
-          
-          // Remove any existing early style tag if it implies gap
-          const earlyStyle = document.getElementById(EARLY_STYLE_ID);
-          if (earlyStyle) {
-             earlyStyle.remove();
+          if (!document.body || !this.isBannerVisible()) return;
+          if (!this._appliedBodyPadding.applied) {
+            const origValue = document.body.style.getPropertyValue('padding-top');
+            const origPriority = document.body.style.getPropertyPriority('padding-top');
+            const computedTop = parseFloat(window.getComputedStyle(document.body).paddingTop) || 0;
+            this._appliedBodyPadding = { applied: true, origValue, origPriority };
+            document.body.style.setProperty('padding-top', `${computedTop + BANNER_HEIGHT_PX}px`, 'important');
           }
-
-          // Ensure body has no top padding/margin from us
-          if (document.body) {
-             // We won't set padding-top 48px.
-             // We might want to ensure it's 0 if we previously set it?
-             // But if we just don't set it, that's "eliminating the setting of the gap".
-             
-             // However, to be safe against previous styles, we might want to clear it?
-             // But let's assume "eliminate gap" means "don't create one".
-             console.log('[HighlighterController] adjustPageLayout: Eliminating gap (skipping padding application).');
-          }
-          
-          window[STATE_FLAG] = true;
-
         } else {
-          // Remove layout adjustment completely
-          // Remove inline styles from body (ensure both padding and margin are cleared)
-          if (document.body) {
-            // Check element existence (best practice)
-            document.body.style.paddingTop = '';
-            document.body.style.marginTop = '';
-            
-            // Also check computed style and force removal if it's still 48px
-            const computedPadding = parseInt(window.getComputedStyle(document.body).paddingTop, 10);
-            const computedMargin = parseInt(window.getComputedStyle(document.body).marginTop, 10);
-            
-            if (!isNaN(computedPadding) && computedPadding >= BANNER_HEIGHT_PX) {
-              document.body.style.setProperty('padding-top', '0', 'important');
+          if (document.body && this._appliedBodyPadding.applied) {
+            if (this._appliedBodyPadding.origValue) {
+              document.body.style.setProperty(
+                'padding-top',
+                this._appliedBodyPadding.origValue,
+                this._appliedBodyPadding.origPriority || ''
+              );
+            } else {
+              document.body.style.removeProperty('padding-top');
             }
-            if (!isNaN(computedMargin) && computedMargin >= BANNER_HEIGHT_PX) {
-              document.body.style.setProperty('margin-top', '0', 'important');
-            }
+            this._appliedBodyPadding = { applied: false, origValue: '', origPriority: '' };
           }
-          
-          // Remove early style tag if present
-          const earlyStyle = document.getElementById(EARLY_STYLE_ID);
-          if (earlyStyle) {
-            // Check element existence before removal (best practice)
-            earlyStyle.remove();
-          }
-          
-          // Also remove any inline margin-top that might have been added elsewhere
-          if (document.body && document.body.style.marginTop) {
-            const marginTopValue = document.body.style.marginTop;
-            if (marginTopValue.includes('48') || marginTopValue === '48px') {
-              document.body.style.removeProperty('margin-top');
-            }
-          }
-          
-          // Remove fixed element adjustments
           this.removeFixedElementAdjustments();
-          
-          // Restore skip to content links
           this.restoreSkipToContentLinks();
-          
-          window[STATE_FLAG] = false;
         }
       } catch (error) {
-        // Error handling (best practice: log with context)
         console.error('[HighlighterController] Error adjusting page layout:', error);
       }
     },
 
     /**
-     * Remove early layout adjustment if feature is disabled
-     * Enhanced to remove all layout adjustments completely
-     * Follows best practices: checks element existence, error handling
+     * Remove any layout adjustments applied by Pena (strictly non-destructive to host styles)
      */
     removeEarlyLayoutAdjustment() {
-      const EARLY_STYLE_ID = 'exl-hl-early-layout';
-      const STATE_FLAG = '__exlHlEarlyLayoutApplied';
-      
-      try {
-        // Remove inline styles from body (ensure both padding and margin are cleared)
-        if (document.body) {
-          // Remove padding
-          if (document.body.style.paddingTop) {
-            document.body.style.paddingTop = '';
-          }
-          // Force remove padding if it's still 48px via computed style
-          const computedPadding = parseInt(window.getComputedStyle(document.body).paddingTop, 10);
-          if (!isNaN(computedPadding) && computedPadding >= 48) {
-            document.body.style.setProperty('padding-top', '0', 'important');
-          }
-          
-          // Remove margin
-          if (document.body.style.marginTop) {
-            document.body.style.marginTop = '';
-          }
-          // Force remove margin if it's still 48px via computed style
-          const computedMargin = parseInt(window.getComputedStyle(document.body).marginTop, 10);
-          if (!isNaN(computedMargin) && computedMargin >= 48) {
-            document.body.style.setProperty('margin-top', '0', 'important');
-          }
-          
-          // Also check and remove any padding-top from html element
-          if (document.documentElement) {
-            const htmlPadding = parseInt(window.getComputedStyle(document.documentElement).paddingTop, 10);
-            if (!isNaN(htmlPadding) && htmlPadding >= 48) {
-              document.documentElement.style.setProperty('padding-top', '0', 'important');
-            }
-            const htmlMargin = parseInt(window.getComputedStyle(document.documentElement).marginTop, 10);
-            if (!isNaN(htmlMargin) && htmlMargin >= 48) {
-              document.documentElement.style.setProperty('margin-top', '0', 'important');
-            }
-          }
-        }
-        
-        // Remove early style tag if present (check existence first - best practice)
-        const earlyStyle = document.getElementById(EARLY_STYLE_ID);
-        if (earlyStyle) {
-          earlyStyle.remove();
-        }
-        
-        // Remove fixed element adjustments
-        this.removeFixedElementAdjustments();
-        
-        // Restore skip to content links
-        this.restoreSkipToContentLinks();
-        
-        // Clear flag
-        window[STATE_FLAG] = false;
-        
-        // Force a reflow to ensure styles are applied
-        if (document.body) {
-          document.body.offsetHeight; // Trigger reflow
-        }
-        
-        console.log('[HighlighterController] Removed early layout adjustment');
-        
-      } catch (error) {
-        // Error handling (best practice: log with context)
-        console.error('[HighlighterController] Error removing early layout adjustment:', error);
-      }
+      this.adjustPageLayout(false);
     },
 
     /**
@@ -3740,12 +3565,6 @@
                   this.removeEarlyLayoutAdjustment();
                   this.cleanup();
                 } else if (!this.isInitialized) {
-                  // Feature enabled - apply early adjustment and init
-                  // Early adjustment should already be applied, but ensure it
-                  const STATE_FLAG = '__exlHlEarlyLayoutApplied';
-                  if (!window[STATE_FLAG]) {
-                    this.adjustPageLayout(true);
-                  }
                   this.init();
                 }
               }
@@ -4056,47 +3875,17 @@
           }
           this.hideFloatingButton();
         } else {
-          // Hide banner if it shouldn't be shown
+          // Hide banner if it shouldn't be shown (strictly reversible, zero host style clobbering)
           if (this.bannerElement) {
             this.bannerElement.style.display = 'none';
-            // Mark body as having hidden banner
             if (document.body) {
-              document.body.setAttribute('data-exl-hl-banner-hidden', 'true');
+              document.body.removeAttribute('data-exl-hl-banner-hidden');
             }
             this.adjustPageLayout(false);
-            this.removeEarlyLayoutAdjustment();
           }
-          
-          // Force cleanup of gaps after a delay to ensure styles are applied
-          setTimeout(() => {
-            this.removeEarlyLayoutAdjustment();
-            // Also ensure body doesn't have any top spacing
-            if (document.body) {
-              const computedPadding = parseInt(window.getComputedStyle(document.body).paddingTop, 10);
-              const computedMargin = parseInt(window.getComputedStyle(document.body).marginTop, 10);
-              if ((!isNaN(computedPadding) && computedPadding > 0) || (!isNaN(computedMargin) && computedMargin > 0)) {
-                document.body.style.setProperty('padding-top', '0', 'important');
-                document.body.style.setProperty('margin-top', '0', 'important');
-              }
-            }
-            // Check html element too
-            if (document.documentElement) {
-              const htmlPadding = parseInt(window.getComputedStyle(document.documentElement).paddingTop, 10);
-              const htmlMargin = parseInt(window.getComputedStyle(document.documentElement).marginTop, 10);
-              if ((!isNaN(htmlPadding) && htmlPadding > 0) || (!isNaN(htmlMargin) && htmlMargin > 0)) {
-                document.documentElement.style.setProperty('padding-top', '0', 'important');
-                document.documentElement.style.setProperty('margin-top', '0', 'important');
-              }
-            }
-          }, 100);
           
           // Show floating button - ensure it appears
           await this.checkAndShowFloatingButton();
-          
-          // Double-check floating button is shown (fallback)
-          if (!this.floatingButtonElement || this.floatingButtonElement.style.display === 'none') {
-            this.showFloatingButton();
-          }
         }
 
         // Reload layers first for new URL (SPA route change)

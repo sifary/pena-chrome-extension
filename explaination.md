@@ -1,95 +1,162 @@
-# Codebase Documentation: Pena — Highlighter, Notes & Web Capture (`v7.5.9`)
+# Codebase Documentation: Pena — Highlighter, Notes & Web Capture (`v1.0.2`)
 
-This document provides a systematic architectural and technical overview of **Pena** (*"Pen"* in Malay), a general-purpose Chrome Extension (Manifest V3) for web highlighting, rich-text sticky notes, screenshot capture & annotation, tab video recording, universal Unicode text formatting, and timezone planning.
+This document provides a systematic architectural and technical overview of **Pena** (*"Pen"* in Malay), a 100% local-first, zero-build Chrome Extension (Manifest V3) for web highlighting and redaction, pinned rich-text sticky notes, screenshot capture & annotation, direct tab recording with local MP4/GIF export, whole-page Light/Dark theming, universal Unicode text formatting, and timezone meeting planning.
 
 ---
 
-## 1. Project Purpose & Typical Usage
+## 1. Project Purpose & Feature Suite
 
-Pena is an everyday web productivity suite that runs across `<all_urls>`:
+Pena runs on standard web pages (`http://*/*` and `https://*/*`) with zero remote backend servers, zero cloud-storage dependencies, and zero post-DOM-load layout shift on host pages:
 
-1. **Web Highlighter & Layered Annotations**: Highlight text on any webpage in 11 colors, organize highlights into layers, and restore them automatically on revisit. Includes per-site Highlighter disable controls (`exl_hl_disabled_domains`) for social feeds (e.g., `facebook.com`) while keeping Capture, Notes, and Side Panel active.
-2. **Rich-Text Sticky Notes**: Pin draggable, resizable `contenteditable` sticky notes onto any page (with image paste, cross-tab `BroadcastChannel` sync, and hide/unhide support).
-3. **Post-Capture Studio (Screenshots & Tab Recording)**:
-   - Capture **Region Select**, **Visible Screen**, or **Full Page** screenshots (`chrome.tabCapture` / `captureVisibleTab` + `html2canvas`).
-   - Annotate in a Fabric.js studio featuring **Select**, drag-to-draw **Arrow**, **Box**, **Circle**, **Text**, **Draw**, **Highlight** (with **Handsfree** and **Scroll-to-Twist Ruler** sub-options), **Numbered Callouts**, **Drag-to-Pixelate Redact**, **Color/Width**, **Undo/Redo**, **Copy PNG**, **Download PNG**, and **Save**.
-   - Record active browser tabs (`MediaRecorder` MP4/H.264 or WebM, 150 MB cap).
-4. **Unified Side Panel (`sidepanel.html`)**: Single workspace for **Page Notes** (including `LocalDb` sticky notes with `Hidden` badge & `Show on Page`), **All Notes**, **Highlights**, **Bookmarks**, **Screenshots**, **Recordings**, and **Settings** (Google Drive backup, Export/Import in JSON/MD/TXT/XML, and Chrome Built-in AI `window.ai` tools).
-5. **Universal Unicode Text Formatter**: Format text into 𝗕𝗼𝗹𝗱, 𝘐𝘵𝘢𝘭𝘪𝘤, 𝐒𝐞𝐫𝐢𝐟, 𝙲𝚘𝚍𝚎, case styles, or symbols in any `<textarea>`, `<input>`, or `contenteditable` field via right-click context menu or keyboard shortcuts.
-6. **Standalone World Clock & Timezone Planner (`worldclock.html`)**: Interactive D3 Mercator world map with real-time day/night terminator, live converter, and meeting scheduler.
+1. **Web Highlighter, Blur/Solid/Match-BG Censor & Multi-Layer Workspaces**:
+   - Highlight selected text with **Popup Bar v2** (Shadow DOM + Top Layer `popover="manual"` across 4 styles: **Morphing Pill**, **Radial Wheel**, **Margin Rail**, and **Quick-Stamp**), 6 v2 colors (11 swatches in the optional Top Banner), inline hover notes, and 1-click **Inline Note ↔ Pinned Sticky Note** conversion.
+   - **Blur / Solid / Match-BG Redaction**: Mask sensitive text in place with hover-to-peek and a global **Screenshot-Safe Lock Blurs** toggle (`hl_censor_lock`).
+   - **Multi-Layer Workspaces**: Separate highlights and sticky notes into named per-page layers with automatic cross-layer switching and orphan-free layer deletion.
+   - Per-site Highlighter disable (`exl_hl_disabled_domains`) keeps Capture, Sticky Notes, and the Side Panel active even on pages where text highlighting is turned off.
+2. **Floating Corner Menu v2 & Optional Dark-Glass Top Banner**:
+   - Default non-intrusive **Floating Corner Menu v2** (`#pena-floating-corner-host`) in Shadow DOM with 4 visual patterns (**Morphing Card**, **Speed Dial Stack**, **Radial Arc**, **Expanding Pill**), idle translucency (`opacity: 0.38`) with an animated Pena gradient, hover/click trigger modes, hide-on-scroll, and a 2×2 `.fc-footer-utils` bar (`Pin Banner`, `Disable HL`, per-site `Move Left/Right`, and per-site `Hide Here` with Undo).
+   - Optional **Top Banner** (`#exl-hl-banner`) is created lazily only when explicitly pinned for a site/URL and exposes Highlight, Censor, 11 circular swatches, dark-glass Layers dropdown, Add Note, Bookmark, 5-mode Capture split dropdown, Record/Stop, Page Theme cycler, and Side Panel.
+3. **Rich-Text Sticky Notes v2**:
+   - Stacked dark-glass Options Dock + Content Card (`min-width: 180px`), idle semi-transparency (`0.42`), fading options dock with hover bridge, collapsed hover-peek (`height: fit-content`), expandable color swatches, rich-text formatting toolbar (expanded state only), image paste, cross-tab `BroadcastChannel` sync, **Scrollable Area Pinning** (`data-pin-mode="element"` with live scroll tracking & clipping), and bidirectional Highlight linking.
+4. **Screenshot Capture & Dark-Glass Annotation Studio**:
+   - 5 capture modes: **Area (Region)**, **Visible Screen**, **Scrollable Area**, **Full Page** (stitched via paced `captureVisibleTab` with clamped final-slice offset, sticky→static normalization, top-fixed-header slice-0 preservation, and bottom-chatbox suppression), and **Force Full Page** (auto-scroll lazy-load hydration), with `html2canvas` fallback.
+   - Dark-glass **Fabric.js Annotation Studio** (`#exl-annotation-modal`) featuring full parity between **Highlight** and **Redact** (**Pixelate**, **Gaussian Blur**, **Solid** across **Rectangle**, **Scroll-to-Twist Ruler**, and **Handsfree** shapes), drag-to-draw **Box**, **Circle/Ellipse**, **Arrow**, **Text**, **Numbered Callout**, **Draw**, and **Select** with live sliders, precision steppers, explicit parameter readouts, and keyboard/wheel shortcuts.
+5. **Direct Tab Recording & Local Export (`WEBM` / `MP4` / `GIF`)**:
+   - Captures the active tab via `chrome.tabCapture.getMediaStreamId` + `offscreen.html`/`offscreen.js` (with `AudioContext.destination` passthrough so tab audio is never muted and `#pena-recording-pill` synced across reloads via `GET_TAB_RECORDING_STATUS`).
+   - Stores binary video `Blob`s in extension-origin IndexedDB (`LocalDb` `DB_VERSION = 2`, `recordings` store) with lightweight `chrome.storage.local` metadata, inline `<video controls>` playback, fullscreen `video-player.html` tab, and 100% local `MP4` / `GIF` (20s cap, pure-JS `GIF89a`) export.
+6. **Whole-Page 3-Tier Light ↔ Dark Theme Engine & Smart Mismatch Prompt**:
+   - `modules/theme-engine.js` loads at `document_start` using the decoupled `tm_*` namespace (`tm_global_mode`, `tm_site_overrides`) and applies a 3-tier pipeline (**Tier 1** Native `prefers-color-scheme`, **Tier 2** Perceptual OKLCH variables & elements with WCAG contrast checks, **Tier 3** Fast Filter fallback with media/Shadow-DOM double-invert protection) while remaining a strict no-op in `auto` mode.
+   - `modules/theme-mismatch-prompt.js` surfaces a Shadow DOM ambient toast only when non-censor highlights clash with a page's current polarity.
+7. **Unified Side Panel (`sidepanel.html`), Bookmarks & Full-Workspace Backup**:
+   - 6 primary tabs (**Notes**, **Sticky Notes**, **Highlights**, **Bookmarks**, **Shots**, **Videos**) plus header shortcuts for **Settings** (gear toggle), **World Clock**, and the live **Walkthrough**.
+   - Canonical Bookmarks (`exl_bookmarks_v1` / `exl_bookmark_collections_v1`) with auto-ensured `General` collection, scope/collection filters, inline edit, and orphan-free delete.
+   - Unified `pena-workspace-v2` **Export / Import** (`JSON`, `MD`, `TXT`, `XML`) shared by Popup Backup and Side Panel Settings, plus optional Chrome Built-in AI (`utils/ai.js`).
+8. **Universal Unicode Text Formatter**:
+   - Formats selected text into Unicode styles (𝗕𝗼𝗹𝗱, 𝘐𝘵𝘢𝘭𝘪𝘤, 𝐒𝐞𝐫𝐢𝐟, 𝙲𝚘𝚍𝚎, etc.), case conversions, and symbols via right-click context menu or opt-in keyboard shortcuts using O(1) lookup tables (`modules/textFormatter.js`).
+   - Safe for managed rich editors (LinkedIn/Quill `.ql-editor`, Lexical, ProseMirror, Draft.js) via `contextmenu` cloned `Range` snapshotting + `document.execCommand('insertText')` (preserving native `Ctrl+Z` undo) → `ClipboardEvent('paste')` → `Range` + `InputEvent`, and native prototype `.value` setters for `<input>`/`<textarea>`.
+9. **Embedded & Standalone World Clock & Meeting Planner**:
+   - Dynamic `popup.html` (`420px` default width expanding to `760px` on the `Clock` tab via `worldclock-embed.js`) plus standalone `worldclock.html`.
+   - Zero-build Preact + HTM + D3 Mercator solar day/night map, 24h draggable Meeting Timeline, unified drag-to-reorder timezone list, hover-between `(+)` Add Timezone inserter, persistent 12h/24h toggle, and live copy-format preview chips.
+10. **Style Studio, Interactive Walkthrough & GitHub Pages**:
+    - First-install/update Style Studio (`updated.html?reason=install|update` and `playground.html`, powered by `pages/studio.js`) with live Blur/Solid/Match-BG censoring, Lock Blurs, hover-note tooltips, Sticky Note preview, and 4-pattern Floating Corner sandbox.
+    - CSP-clean 8-station Interactive Walkthrough (`walkthrough.html`/`walkthrough.js`) synced to GitHub Pages (`docs/`, live at `https://sifary.github.io/pena-chrome-extension/`).
 
 ---
 
 ## 2. Directory & File Structure
 
-Pena is a **zero-build** Chrome Extension written in **Vanilla JavaScript (ES6+)** and **Preact + HTM (native ES Modules)**, with **HTML5**, **CSS3**, and vendored libraries. There is no `package.json` or bundler.
+Pena is a **zero-build** Chrome Extension (no Webpack/Vite/Tailwind build step) authored in classic MV3 content/service-worker scripts (`IIFE`/`window.PenaV2`), native ES Modules for extension pages (`preact-modules/`), HTML5, CSS3, and vendored local libraries.
 
 ```text
 extension758/
-├── manifest.json                   # MV3 manifest (permissions, OAuth2, <all_urls> content script, WAR)
-├── background.js                   # Service worker (context menus, alarms, tabCapture lock, sidePanel + fallback)
-├── content_script_highlighter.js   # Main content-script orchestrator (floating button, radial menu, banner, capture/notes init)
-├── popup.html / popup.js           # Extension popup (Quick Actions, Site Controls, Features/Shortcuts, Pinned/Disabled Sites, Backup)
-├── sidepanel.html / sidepanel.js   # Unified Side Panel (Notes, Highlights, Bookmarks, Screenshots, Recordings, Settings)
-├── styles.css                      # Side Panel styles
-├── worldclock.html / worldclock.js # Standalone World Clock & Meeting Planner (Preact + D3)
-├── updated.html                    # General-purpose Welcome & How-To-Use guide (shown on install/update)
-├── privacy-policy.html             # Privacy policy page
-├── explaination.md                 # This documentation file
+├── manifest.json                   # MV3 manifest (v1.0.2, min Chrome 116, strict CSP, scoped http/https, dynamic WAR)
+├── background.js                   # Service worker (context menus w/ frameId, tabCapture+offscreen, Side Panel routing, validated messaging)
+├── content_script_highlighter.js   # Main content-script orchestrator (Floating Corner v2, lazy Top Banner, SPA URL sync, capture/notes)
+├── popup.html / popup.js           # Extension popup (420px Actions/Sites/Features/Backup <-> 760px embedded World Clock)
+├── sidepanel.html / sidepanel.js   # Unified Side Panel (Notes, Sticky Notes, Highlights, Bookmarks, Shots, Videos, Settings toggle)
+├── styles.css                      # Side Panel dark-glass stylesheet
+├── offscreen.html / offscreen.js   # MV3 offscreen document for active-tab MediaRecorder + AudioContext passthrough + LocalDb blob writes
+├── video-player.html / .js         # Extension fullscreen video player & local WEBM/MP4/GIF exporter
+├── worldclock.html / .js           # Standalone World Clock & Meeting Planner (Preact + HTM + D3)
+├── worldclock-embed.js             # Embedded popup World Clock controller (dynamic 760px width)
+├── updated.html / playground.html  # Welcome / Release Notes & Style Studio (shared pages/studio.js + pages/studio.css)
+├── walkthrough.html / .js          # CSP-clean 8-station interactive walkthrough (source synced to docs/)
+├── privacy-policy.html             # Local-first privacy policy (source synced to docs/)
+├── AGENTS.md                       # Workspace engineering rules & invariants
+├── CHROMEWEBSTORE.md               # CWS listing copy, permission justifications & Enhanced Safe Browsing checklist
+├── README.md                       # GitHub repo overview & GitHub Pages (/docs) activation guide
+├── BACKLOG.md / fixes.md           # Backlog tracker & historical engineering fix log
+├── explaination.md                 # This architectural documentation
 │
-├── modules/                        # Core feature modules (IIFE / Revealing Module Pattern)
-│   ├── highlighter.js              # Text selection highlighting & 11-color palette
-│   ├── stickyNotes.js              # Rich-text sticky notes, hide/show/focus, BroadcastChannel sync
-│   ├── bookmarkManager.js          # Page bookmarks & collections
-│   ├── layerManager.js             # Annotation layers per URL
-│   ├── noteKeyboardBlocker.js      # Prevents host-site shortcuts while typing inside notes
-│   ├── screenshotManager.js        # Region/Visible/Full-Page capture + Fabric.js Post-Capture Studio
-│   ├── recordingManager.js         # Tab MediaRecorder (MP4/WebM, 150MB cap)
-│   ├── capturePanel.js             # Legacy in-page capture drawer (superseded by sidepanel.html)
-│   ├── highlightsSidepanel.js      # Legacy in-page highlights/notes drawer (superseded by sidepanel.html)
-│   ├── textFormatter.js            # Unicode character-map text styling & case conversion
-│   ├── contextMenuHandler.js       # Right-click text formatting in textarea/input/contenteditable
-│   ├── keyboardShortcuts.js        # Global & formatting keyboard shortcuts
-│   ├── localDb.js                  # IndexedDB wrapper (ExLibrisLocalDB: highlights, notes, bookmarks, collections, settings)
-│   ├── storageQuotaManager.js      # 10MB chrome.storage.local quota monitor & breakdown
-│   ├── dataMigration.js            # Workspace backup/restore & schema migrations
-│   ├── hybridStorageManager.js     # Local/cloud sync queue (references OneDrive Graph API)
+├── modules/                        # Classic IIFE feature modules loaded by content scripts & service worker
+│   ├── theme-engine.js             # document_start 3-tier Light/Dark Theme Engine (tm_* namespace)
+│   ├── theme-mismatch-prompt.js    # Shadow DOM smart highlight-polarity mismatch prompt
+│   ├── highlighter.js              # Text selection, Popup Bar v2 wiring, Blur/Solid/Match-BG censor & persistence
+│   ├── stickyNotes.js              # Stacked Sticky Notes v2, scrollable-area pinning, BroadcastChannel sync
+│   ├── bookmarkManager.js          # Canonical exl_bookmarks_v1 / exl_bookmark_collections_v1 manager
+│   ├── layerManager.js             # Per-URL annotation layers & orphan-free layer deletion
+│   ├── noteKeyboardBlocker.js      # Shields sticky note typing from host-page hotkeys
+│   ├── screenshotManager.js        # 5-mode capture, stitched full-page, Fabric.js dark-glass Studio
+│   ├── recordingManager.js         # Tab recording coordinator, #pena-recording-pill reload sync, fallback getDisplayMedia
+│   ├── textFormatter.js            # O(1) Unicode style lookup tables, case conversion & symbol maps
+│   ├── contextMenuHandler.js       # Safe Quill/LinkedIn/Lexical contenteditable & input/textarea formatter
+│   ├── keyboardShortcuts.js        # Opt-in formatting shortcuts (delegates replacement to ContextMenuHandler)
+│   ├── localDb.js                  # IndexedDB v2 wrapper (ExLibrisLocalDB: highlights, notes, bookmarks, collections, settings, recordings)
+│   ├── storageQuotaManager.js      # chrome.storage.local quota monitor & breakdown
+│   ├── dataMigration.js            # Storage schema migrations
 │   ├── settingsManager.js          # chrome.storage.sync preferences manager
 │   ├── siteActivationManager.js    # Per-domain banner activation helper
-│   ├── timezoneSyncWidget.js       # In-page timezone modal wrapper (superseded by worldclock.html)
-│   ├── timezoneNormalizer.js / timezoneUtils.js
+│   ├── highlightsSidepanel.js      # Legacy in-page fallback drawer (used only if native Side Panel unavailable)
 │   ├── debounceUtils.js / logger.js
-│   └── styles/highlighter.css      # Content script CSS
+│   └── styles/highlighter.css      # Content-script styles (zero host html/body layout overrides, exl-hl-* prefixed keyframes)
 │
-├── preact-modules/                 # Native ES Module UI layer (Preact + HTM + D3)
-│   ├── preact-bridge-loader.js     # Content-script -> Page-context DOM/CustomEvent bridge
-│   ├── preact-bridge.js / preact-bridge-lite.js / preact-setup.js
-│   ├── WorldMap.js                 # D3 Mercator world map + solar day/night terminator
-│   ├── components/                 # GlobalSyncModal, TimeConverter, MeetingScheduler, CopyActions, StatusDot
-│   ├── ui/                         # UI primitives (alert, button, calendar, dialog, input, label, popover, select, tabs, toast)
-│   └── lib/                        # Vendored ESM libs (preact, htm, d3, topojson-client, date-fns, countries-110m.json)
+├── shared/                         # Shared MV3 v2 UI primitives (window/self.PenaV2)
+│   ├── v2-constants.js             # Shared color tokens, Popup Bar defaults & storage keys
+│   ├── highlighter-overlay.js      # Shadow DOM + Top Layer Popup Bar v2 (4 manifestations + hover notes + censor controls)
+│   ├── floating-config.js          # Floating Corner v2 config schema & per-site corner/disable helpers
+│   ├── floating-menu-styles.js     # Shadow DOM CSS for all 4 Floating Corner patterns + animated Pena gradient
+│   └── floating-menu-renderer.js   # Framework-agnostic renderer for Floating Corner v2 (used in live pages & Studio)
 │
-├── utils/                          # Shared utilities (background, popup, sidepanel)
-│   ├── storage.js                  # chrome.storage.local notes_map wrapper
-│   ├── google-drive.js             # OAuth2 (getAuthToken + launchWebAuthFlow) & Drive AppData/File backup
-│   ├── ai.js                       # Chrome Built-in AI (window.ai.languageModel) wrapper
-│   └── export-import.js            # JSON, Markdown, TXT, and XML export/import
+├── pages/                          # Style Studio scripts & styles (updated.html / playground.html)
+│   ├── studio.js                   # StudioHighlightEngine (.studio-censor spans, Lock Blurs, Hover Notes, To Sticky, FAB preview)
+│   └── studio.css                  # Style Studio dark/light stylesheet
 │
-├── lib/                            # Vendored UMD libraries
-│   ├── DOMPurify.min.js            # HTML sanitization for notes & highlights
-│   ├── html2canvas.min.js          # DOM capture fallback
-│   ├── fabric.min.js               # Interactive canvas annotation editor
-│   └── timezone-database/timezones.md
+├── preact-modules/                 # Zero-build native ES Module World Clock UI (extension pages only)
+│   ├── preact-setup.js / hooks.js / icons.js / lib-utils.js / toast.js
+│   ├── WorldMap.js                 # D3 Mercator solar day/night world map
+│   ├── worldclock-tailwind.css     # Explicit zero-build utility CSS for Preact World Clock components
+│   ├── components/                 # TimeConverter, MeetingScheduler, CopyActions, TimezoneInsertSlot, GlobalSyncModal, StatusDot
+│   ├── ui/                         # Native dark-glass primitives (select, button, dialog, popover, tabs, toast, etc.)
+│   └── lib/                        # Vendored ESM libs (preact, htm, d3, topojson-client, countries-110m.json, date-fns, date-fns-tz, cities-data)
 │
-├── icons/                          # Extension icon (ExtLogoV3.png)
-└── img/                            # UI assets (amir-avatar.jpg, popUp_bg.jpg, feature previews)
+├── utils/                          # Extension-page & service-worker utilities
+│   ├── storage.js                  # chrome.storage.local page-notes wrapper (notes_map)
+│   ├── export-import.js            # Unified pena-workspace-v2 full-workspace JSON/MD/TXT/XML backup & restore
+│   ├── gif-encoder.js              # Pure-JS local GIF89a encoder (median-cut quantization, 20s cap)
+│   ├── video-converter.js          # Local WebM -> MP4/GIF conversion helpers
+│   └── ai.js                       # Optional Chrome Built-in AI wrapper (on-device)
+│
+├── lib/                            # Vendored UMD content-script libraries
+│   ├── DOMPurify.min.js            # Rich-text sticky note HTML sanitizer
+│   ├── fabric.min.js               # Interactive Screenshot Studio canvas engine
+│   └── html2canvas.min.js          # Fallback DOM capture renderer
+│
+├── icons/                          # Brand icons (icon-16.png, icon-48.png, icon-128.png, icon-256.png, Logo.svg)
+├── scripts/                        # Developer automation scripts (Node.js)
+│   ├── package-cws.mjs             # 18-check Chrome Web Store pre-flight auditor & POSIX ZIP builder -> dist/
+│   ├── sync-pages.mjs              # Syncs walkthrough, privacy-policy, icons & screenshots into docs/
+│   └── generate-store-assets.mjs   # Live Playwright Chrome Web Store screenshot & promo tile generator -> store-assets/
+├── tests/                          # Automated Playwright end-to-end validation suite
+│   ├── validate-extension.mjs      # 27-test headless-new Chromium E2E test suite
+│   ├── test-page.html              # Self-contained HTML fixture (centered body, Quill composer, capture targets)
+│   └── package.json / package-lock.json
+├── docs/                           # GitHub Pages static site (served from main:/docs)
+│   ├── .nojekyll / index.html / walkthrough.html / walkthrough.js / privacy-policy.html
+│   ├── icons/                      # Synced PNG brand icons
+│   └── assets/                     # Synced store screenshots
+└── store-assets/                   # Generated CWS screenshots (5x 1280x800) & promos (440x280, 1400x560)
 ```
 
 ---
 
-## 3. Configuration Files & Significance
+## 3. Configuration, Manifest V3 & Security Architecture
 
-- **[manifest.json](file:///c:/Users/faaiz/Repository/extension758/manifest.json)**: Declares MV3 (`v7.5.9`), permissions (`storage`, `tabs`, `activeTab`, `contextMenus`, `clipboardWrite`, `sidePanel`, `alarms`, `identity`, `tabCapture`), Google OAuth2 `client_id` & Drive scopes (`drive.appdata`, `drive.file`), `background.js` service worker, `popup.html`, `sidepanel.html`, a single `<all_urls>` `content_scripts` group, and `web_accessible_resources`.
+**[manifest.json](file:///c:/Users/faaiz/Repository/extension758/manifest.json)** enforces a minimal, Chrome Web Store–hardened MV3 surface:
+
+- **Metadata**: `"manifest_version": 3`, `"version": "1.0.2"`, `"minimum_chrome_version": "116"`, `"homepage_url": "https://sifary.github.io/pena-chrome-extension/"`, with no `update_url`, no dev `key`, and no `oauth2` block.
+- **Explicit Strict CSP**: `"content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self';" }` (zero inline scripts, zero inline event handlers, zero `eval()`/`new Function()`, zero external CDNs).
+- **8 Scoped Permissions**: `storage`, `tabs`, `activeTab`, `contextMenus`, `clipboardWrite`, `sidePanel`, `tabCapture`, `offscreen` (legacy `alarms` and `identity` were removed along with Google Drive).
+- **Scoped Host Access**: `"host_permissions": ["http://*/*", "https://*/*"]` and matching `"content_scripts"` matches (no `<all_urls>` or `file://` wildcard).
+- **Two Content-Script Phases**:
+  1. `run_at: "document_start"`: `modules/theme-engine.js` only (avoids white flash when user sets manual Dark/Light mode; strict no-op in default `auto` mode).
+  2. `run_at: "document_idle"`: Vendored `lib/`, `modules/`, `shared/`, `content_script_highlighter.js`, and `modules/styles/highlighter.css` (isolated world only; zero Main-World `blob:` `<script>` injection).
+- **Minimal Dynamic `web_accessible_resources`**: Exposes only `["icons/icon-48.png"]` to `http://*/*` and `https://*/*` with `"use_dynamic_url": true` (zero `.js`/`.json` files exposed to webpages).
+- **Service Worker Message Boundaries (`background.js`)**:
+  - Verifies `sender.id === chrome.runtime.id` on `runtime.onMessage`.
+  - Validates `OPEN_TAB` URLs via `isAllowedTabUrl()` (strictly `http:`, `https:`, or own `chrome.runtime.getURL('')` origin).
+  - Verifies `data:video/`, `data:audio/`, or `data:application/octet-stream` prefixes before `fetch()` in `SAVE_RECORDING_BLOB`.
+  - Restricts `OFFSCREEN_SAVE_RECORDING_META` to own extension-origin senders (`!sender.tab` or `sender.url.startsWith(chrome.runtime.getURL(''))`) writing `exl_recordings_v1_*` keys only.
+  - Passes `{ frameId: info.frameId }` when forwarding `contextMenus.onClicked` to content scripts.
 
 ---
 
@@ -99,87 +166,119 @@ extension758/
 
 ```mermaid
 flowchart TD
-    subgraph BG["Service Worker (background.js)"]
-        Menus["Context Menus (Pena Text Formatter)"]
-        Alarms["Daily Backup Alarm (Google Drive)"]
-        CapLock["CAPTURE_VISIBLE_TAB (session lock + tabCapture)"]
-        SP["OPEN_SIDEPANEL (sidePanel.open + popup fallback)"]
+    subgraph SW["Service Worker (background.js)"]
+        Menus["Context Menus (frameId relay)"]
+        Cap["CAPTURE_VISIBLE_TAB (paced + session lock)"]
+        TabRec["Tab Capture -> Offscreen Lifecycle"]
+        SP["OPEN_SIDEPANEL (sync user gesture + session tab)"]
+        Guard["Message Boundary Guards (sender.id, isAllowedTabUrl)"]
     end
 
-    subgraph CS["Content Script (<all_urls> - content_script_highlighter.js)"]
-        Fab["Floating Button + Radial Menu (z-index 2147483644)"]
-        HL["Highlighter + LayerManager"]
-        SN["StickyNotes (BroadcastChannel + LocalDb)"]
-        Studio["ScreenshotManager (Region/Visible/Full + Fabric.js Studio)"]
-        Rec["RecordingManager (MediaRecorder)"]
-        Fmt["ContextMenuHandler + KeyboardShortcuts + TextFormatter"]
+    subgraph CS["Content Scripts (http/https Isolated World)"]
+        TE["theme-engine.js (document_start, tm_* only)"]
+        FC["Floating Corner v2 (#pena-floating-corner-host Shadow DOM)"]
+        Banner["Lazy Top Banner (#exl-hl-banner, pinned sites only)"]
+        HL["Highlighter + Popup Bar v2 (#pena-highlighter-overlay-host Shadow DOM)"]
+        SN["StickyNotes v2 (BroadcastChannel + scroll-area pinning)"]
+        Studio["ScreenshotManager (5 capture modes + Fabric.js Studio)"]
+        Rec["RecordingManager (#pena-recording-pill sync)"]
+        Fmt["ContextMenuHandler + TextFormatter (Quill/LinkedIn safe)"]
     end
 
-    subgraph ExtUI["Extension Pages"]
-        Pop["popup.html / popup.js"]
-        Side["sidepanel.html / sidepanel.js"]
-        WC["worldclock.html / worldclock.js (Preact + D3)"]
+    subgraph ExtPages["Extension Pages (Strict MV3 CSP)"]
+        Pop["popup.html (420px <-> 760px Clock embed)"]
+        Side["sidepanel.html (6 tabs + Settings toggle)"]
+        Off["offscreen.html / offscreen.js (MediaRecorder + AudioContext)"]
+        Vid["video-player.html (WEBM / MP4 / GIF export)"]
+        WC["worldclock.html (Preact + D3 WorldMap)"]
+        Stu["updated.html / playground.html (pages/studio.js)"]
     end
 
-    subgraph Persist["Persistence & Cloud"]
-        IDB["LocalDb (IndexedDB: ExLibrisLocalDB)"]
-        CSLocal["chrome.storage.local & sync"]
-        GDrive["Google Drive API"]
+    subgraph Storage["100% Local Browser Persistence"]
+        IDB["Extension-Origin LocalDb v2 (IndexedDB: recordings, etc.)"]
+        CSLocal["chrome.storage.local (highlights, notes, layers, bookmarks, shots, rec meta)"]
+        CSSync["chrome.storage.sync (UI prefs, FAB config, tm_* themes, censor lock)"]
+        CSSess["chrome.storage.session (penaPendingSidepanelTab, penaActiveRecording)"]
     end
 
-    Menus -->|contextMenuClick| Fmt
-    Fab --> HL & SN & Studio & Rec
-    Fab -->|OPEN_SIDEPANEL| SP
-    Pop -->|Actions / Site Controls| CS & Side & WC
-    HL & SN --> IDB
-    Studio & Rec --> CSLocal
-    Side -->|Reads & Live Sync| IDB & CSLocal
-    Alarms -->|Scheduled Backup| GDrive
+    Menus -->|contextMenuClick + frameId| Fmt
+    FC & Banner --> HL & SN & Studio & Rec
+    FC & Banner & Studio -->|OPEN_SIDEPANEL| SP
+    Studio -->|CAPTURE_VISIBLE_TAB| Cap
+    Rec --> TabRec --> Off
+    Off -->|Binary Blob| IDB
+    Off -->|OFFSCREEN_SAVE_RECORDING_META| SW --> CSLocal
+    HL & SN & Studio --> CSLocal
+    TE & FC & HL & Pop <--> CSSync
+    Side & Vid <--> IDB & CSLocal & CSSess
+    Pop -->|Actions / Clock / Style Studio| CS & Side & Stu & WC
 ```
 
 ### Key Data Flows
-1. **Notes & Highlights Persistence**:
-   - `StickyNotes` and `Highlighter` write primarily to `LocalDb` (IndexedDB `ExLibrisLocalDB`) and fall back to `chrome.storage.local` (`exl_notes_*`, `exl_highlights_*`).
-   - `sidepanel.js` merges both `LocalDb` and `chrome.storage.local`, surfaces hidden sticky notes with a **Hidden** badge, and sends `showStickyNote` to the active tab to unhide/focus a note on the page.
-2. **Screenshot Capture & Post-Capture Studio**:
-   - `ScreenshotManager` requests `CAPTURE_VISIBLE_TAB` from `background.js` (guarded by `chrome.storage.session` lock `penaCaptureInProgress` to prevent double-start errors).
-   - After Region/Visible/Full-Page capture, the Fabric.js studio supports drag-to-draw **Arrow**, drag-to-pixelate **Redact**, **Highlight** (**Handsfree** or **Scroll-to-Twist Ruler**), **Undo/Redo**, **Copy PNG**, **Download PNG**, and **Save** (`chrome.storage.local` with automatic compression fallback).
-3. **Cross-Site Highlighter Toggle**:
-   - `exl_hl_disabled_domains` in `chrome.storage.local` controls whether `Highlighter` initializes on a given domain, synced live via `chrome.storage.onChanged` between `popup.js` and `content_script_highlighter.js`.
+
+1. **Zero-Layout-Shift Page Initialization**:
+   - At `document_start`, `modules/theme-engine.js` exits early in default `auto` mode without touching DOM or styles.
+   - At `document_idle`, `content_script_highlighter.js` checks `shouldShowBannerForSite()`. On default sites (Floating Corner mode), it **skips `createBanner()` completely**, leaves `<html>` and `<body>` styles 100% untouched, and mounts `#pena-floating-corner-host` and `#pena-highlighter-overlay-host` onto `document.documentElement` strictly out-of-flow (`position: fixed; inset: 0; pointer-events: none;`).
+   - Only when a user explicitly pins the Top Banner does Pena lazy-create `#exl-hl-banner` and apply a strictly reversible additive `padding-top` (`basePaddingTop + 48px`) on `<body>`—preserving `margin: 0 auto`, horizontal paddings, and restoring the exact saved original inline `padding-top` (plus any adjusted fixed headers/skip links) when closed.
+2. **Side Panel Tab Routing & Live Sync**:
+   - When opening the Side Panel to a specific tab (`captured` / `recorded`), callers persist `penaPendingSidepanelTab` in `chrome.storage.session` and send `OPEN_SIDEPANEL` synchronously within the user gesture.
+   - Edits across Highlights, Layers, Sticky Notes, Bookmarks, Shots, and Videos synchronize in real time between open tabs and `sidepanel.js` via `chrome.storage.onChanged` and runtime messages (`removeHighlightFromPage`, `updateHighlightNoteOnPage`, `showStickyNote`, `scrollToStickyNote`, `switchLayer`, `penaWorkspaceImported`).
+3. **Direct Tab Recording & Local Export**:
+   - `background.js` acquires a `chrome.tabCapture` stream ID, opens `offscreen.html`, records in `offscreen.js` (routing audio back to `AudioContext.destination` so playback is unmuted), writes the binary `Blob` into extension-origin `LocalDb` (`v2`, `recordings` store), and delegates `chrome.storage.local` metadata persistence to `background.js` (`OFFSCREEN_SAVE_RECORDING_META`).
+   - `sidepanel.js` and `video-player.html` read `Blob`s from `LocalDb` via `URL.createObjectURL(blob)` and export locally to `WEBM`, `MP4`, or `GIF` (`utils/video-converter.js`, `utils/gif-encoder.js`).
+4. **Full-Workspace Backup & Restore (`pena-workspace-v2`)**:
+   - `utils/export-import.js` unifies Popup Backup and Side Panel Settings, exporting Page Notes, Highlights + attached notes, Sticky Notes, Layers, Bookmarks & Collections, Screenshots, Recording metadata (excluding binary video blobs), World Clock, Site Rules, and `chrome.storage.sync` preferences into JSON/MD/TXT/XML with lossless JSON round-trip import and live tab reload broadcast.
 
 ---
 
-## 5. External Dependencies
+## 5. Local Vendored Dependencies
 
-All runtime dependencies are vendored locally (no npm or CDN calls):
-- **`DOMPurify.min.js`** (`lib/`): Sanitizes rich-text sticky note HTML.
-- **`html2canvas.min.js`** (`lib/`): Fallback DOM capture.
-- **`fabric.min.js`** (`lib/`): Canvas annotation engine in `ScreenshotManager`.
-- **`preact.module.js`, `preact-hooks.module.js`, `htm.module.js`** (`preact-modules/lib/`): Zero-build Preact UI for `worldclock.html`.
-- **`d3.min.js`, `d3.module.js`, `topojson-client.module.js`, `countries-110m.json`** (`preact-modules/lib/`): Mercator world map & day/night terminator.
-- **`date-fns.js`, `date-fns-tz.js`, `tz.js`** (`preact-modules/lib/`): Timezone formatting.
-- **Browser / Cloud APIs**: Chrome MV3 APIs, Google Drive OAuth2 (`utils/google-drive.js`), and Chrome Built-in AI (`window.ai.languageModel` in `utils/ai.js`).
+All runtime dependencies are vendored locally (zero remote CDN calls, zero runtime npm dependencies):
 
----
-
-## 6. Coding Patterns & Critical Logic
-
-- **MV3 CSP Compliance**: All extension HTML pages (`popup.html`, `sidepanel.html`, `worldclock.html`, `updated.html`) use external `<script src="...">` modules and `addEventListener` with zero inline scripts or `eval()`.
-- **Host-Site Layout Isolation**: `.exl-hl-floating-btn` uses `position: fixed` (`z-index: 2147483640`) and the radial menu uses `z-index: 2147483644`, avoiding document-flow shifts or `document.body` margin/padding overrides.
-- **Service Worker Ephemerality & Locking**: `background.js` uses `chrome.storage.session` (`penaCaptureInProgress`) to prevent concurrent `tabCapture` failures and falls back to a popup `sidepanel.html?tab=...` window if `chrome.sidePanel.open()` is blocked from a content script.
-- **Dual OAuth2 Support**: `utils/google-drive.js` tries `chrome.identity.getAuthToken` on Chrome and falls back to `chrome.identity.launchWebAuthFlow` on Edge/other Chromium browsers.
+- **`lib/DOMPurify.min.js`**: Sanitizes rich-text sticky note HTML.
+- **`lib/fabric.min.js`**: Interactive canvas engine for the Screenshot Annotation Studio.
+- **`lib/html2canvas.min.js`**: Fallback DOM capture renderer.
+- **`preact-modules/lib/`**: Vendored ES Modules (`preact.module.js`, `preact-hooks.module.js`, `htm.module.js`, `d3.module.js`, `topojson-client.module.js`, `countries-110m.json`, `date-fns.js`, `date-fns-tz.js`, `tz.js`, `cities-data.js`) used inside extension pages (`popup.html`, `worldclock.html`).
+- **`utils/gif-encoder.js` & `utils/video-converter.js`**: Pure-JS local media encoding/conversion utilities.
+- **Browser APIs**: Chrome MV3 APIs (`storage`, `tabs`, `activeTab`, `contextMenus`, `clipboardWrite`, `sidePanel`, `tabCapture`, `offscreen`) and optional on-device Chrome Built-in AI (`utils/ai.js`).
 
 ---
 
-## 7. Documentation Gaps, MV3 Store Checklist & Open Questions
+## 6. Coding Patterns & Critical Engineering Invariants
 
-### Gaps & Store Readiness Notes
-- **Icons**: `manifest.json` currently points `16`, `48`, and `128` to the single `icons/ExtLogoV3.png` file. Before Chrome Web Store submission, generate distinct `16×16`, `48×48`, and `128×128` PNGs.
-- **Privacy Policy & Store Listing**: `privacy-policy.html` (line 50) still references legacy copy and should be updated for Pena; `CHROMEWEBSTORE.md` should be created before publishing.
-- **Legacy Modules Still on Disk**: `modules/capturePanel.js`, `modules/highlightsSidepanel.js`, `modules/timezoneSyncWidget.js`, and `modules/hybridStorageManager.js` (which references an unbundled `OneDriveAuth`) remain on disk but are superseded by `sidepanel.html` and `worldclock.html`.
-- **No Automated Tests**: There is no `package.json` or automated test suite (only static `node --check` validation).
+Canonical rules are enforced in [AGENTS.md](file:///c:/Users/faaiz/Repository/extension758/AGENTS.md):
 
-### Questions for Developers to Clarify
-1. Can the superseded in-page drawers (`capturePanel.js`, `highlightsSidepanel.js`, `timezoneSyncWidget.js`) and `hybridStorageManager.js` be removed completely now that `sidepanel.html` and `worldclock.html` handle those workflows?
-2. Should `utils/ai.js` be updated from the older `window.ai.languageModel` namespace to the newer `LanguageModel` global API for current Chrome versions?
-3. Will Pena be published to the Chrome Web Store under the existing OAuth2 `client_id` in `manifest.json`, or a new store listing requiring an updated OAuth2 client ID and `privacy-policy.html`?
+- **Zero-Build MV3 & Strict CSP**: Classic content/service-worker scripts expose globals via IIFE (`window.PenaV2` / `self.PenaV2`) with no top-level ES `import`/`export`; extension pages load local scripts/ESM only with zero inline JS or remote CDNs.
+- **Host Layout & Shadow DOM Isolation**: All Shadow DOM hosts (`#pena-floating-corner-host`, `#pena-highlighter-overlay-host`, `[data-tm-prompt-host]`) mount on `document.documentElement` with explicit out-of-flow `position: fixed; inset: 0; pointer-events: none;`. `modules/styles/highlighter.css` contains zero global `html`/`body` layout overrides and prefixes all `@keyframes` with `exl-hl-`.
+- **Safe Rich-Editor Formatting & Zero SPA Reflow Storms**: `ContextMenuHandler` snapshots a cloned `Range` on `contextmenu`, focuses the enclosing `[contenteditable]` root, and uses `execCommand('insertText')` → `ClipboardEvent('paste')` → `Range` + `InputEvent` (with native prototype `.value` setters for `<input>`/`<textarea>`). MutationObservers across `content_script_highlighter.js`, `theme-engine.js`, and `highlighter.js` skip `[contenteditable]` editors and Pena UI (`#pena-*`, `#exl-*`) and never run synchronous `querySelectorAll('*')` + `getComputedStyle()` inside callbacks.
+- **Decoupled Namespaces**: Theme state (`tm_*`) is strictly decoupled from Highlighter state (`hl_*`), and `intent: 'censor'` highlights never trigger polarity mismatch prompts.
+- **Welcome & Sandbox Parity**: `updated.html`, `playground.html`, `pages/studio.js`, `walkthrough.html`, and `docs/` stay synchronized (e.g., real `.studio-censor` spans for Blur/Solid/Match-BG since CSS Custom Highlight API cannot blur text).
+
+---
+
+## 7. Build, Packaging, Testing & Maintenance Workflows
+
+Pena uses zero-config Node.js scripts (plus Playwright in `tests/` for automated browser testing):
+
+- **Syntax check modified JS/MJS files**:
+  ```pwsh
+  node --check <file.js>
+  ```
+- **Run full Playwright end-to-end suite** (27 automated tests in real Chromium `--headless=new` with the unpacked extension loaded):
+  ```pwsh
+  node tests/validate-extension.mjs
+  ```
+- **Sync GitHub Pages static site (`docs/`)** after updating `walkthrough.html`, `walkthrough.js`, `privacy-policy.html`, icons, or screenshots:
+  ```pwsh
+  node scripts/sync-pages.mjs
+  ```
+- **Run Chrome Web Store 18-check pre-flight audit & build clean ZIP** (`dist/pena-v1.0.2.zip`):
+  ```pwsh
+  node scripts/package-cws.mjs
+  ```
+- **Regenerate all 7 Chrome Web Store screenshots & promo tiles** (`store-assets/`):
+  ```pwsh
+  node scripts/generate-store-assets.mjs
+  ```
+
+See [CHROMEWEBSTORE.md](file:///c:/Users/faaiz/Repository/extension758/CHROMEWEBSTORE.md) for CWS submission & Enhanced Safe Browsing steps, [README.md](file:///c:/Users/faaiz/Repository/extension758/README.md) for GitHub Pages setup (`Settings → Pages → main → /docs`), and [fixes.md](file:///c:/Users/faaiz/Repository/extension758/fixes.md) for detailed release-by-release root-cause notes.

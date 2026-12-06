@@ -341,3 +341,25 @@ This document records the root causes, architectural fixes, and verification cri
 
 ### D. GitHub Repository & GitHub Pages (`docs/`, `scripts/sync-pages.mjs`, `README.md`, `.gitignore`, `store-assets/`)
 - Created `docs/` GitHub Pages site (`docs/index.html`, `docs/.nojekyll`, synced `docs/walkthrough.html`, `docs/walkthrough.js`, `docs/privacy-policy.html`, `docs/icons/`, `docs/store-assets/`) automated by `node scripts/sync-pages.mjs`, regenerated all 7 `v1.0.2` store PNGs (`node scripts/generate-store-assets.mjs`), added `.gitignore` and `README.md` with GitHub Pages activation instructions, and verified **26/26** Playwright tests (`node tests/validate-extension.mjs`).
+
+---
+
+## 14. Zero Host-Page Post-Load Layout Shift, Instant Init & `explaination.md` Rewrite (`v1.0.2`)
+
+### A. Eliminated Post-DOM-Load Left Shift & Host Style Clobbering (`modules/styles/highlighter.css`, `content_script_highlighter.js`, `shared/highlighter-overlay.js`, `modules/theme-mismatch-prompt.js`)
+- **Root Cause**:
+  1. `modules/styles/highlighter.css` applied `margin: 0 !important`, `padding-left/right/top: 0 !important`, and `background-attachment: fixed !important` to `body:has(.exl-hl-banner)`, `body[data-exl-hl-banner-hidden]`, `html:has(...)`, and `body > *:first-child` — overriding `body { max-width: 840px; margin: 0 auto; padding: 32px 20px 64px; }` on pages like `privacy-policy.html` and snapping centered content flush left.
+  2. `HighlighterController.init()` eagerly created `#exl-hl-banner` even in default Floating Corner mode, mutated host skip links, set `data-exl-hl-banner-hidden="true"`, and called cleanup paths (`adjustPageLayout(false)`, `removeEarlyLayoutAdjustment()`, `handleBannerClose()`, `handleUrlChange()`) that inspected host computed `paddingTop`/`marginTop` and overwrote them with `0 !important`.
+  3. `#pena-highlighter-overlay-host` and `[data-tm-prompt-host]` lacked explicit out-of-flow `position: fixed; inset: 0; pointer-events: none;` host styling, and `highlighter.css` declared unprefixed global `@keyframes` (`fadeIn`, `slideUp`, `slideIn`, `slideOut`, `slideInUp`, `slideOutDown`, `loading`).
+- **Fix**:
+  - Removed all global `html`, `body`, and `body > *:first-child` layout override rules from `modules/styles/highlighter.css` and prefixed every `@keyframes` declaration with `exl-hl-`.
+  - Lazy-created `#exl-hl-banner` only when explicitly pinned; replaced destructive cleanup overrides with strictly reversible additive `padding-top` (`basePaddingTop + 48px`) on `<body>` when the banner is visible, saving and restoring the exact original inline `padding-top` (plus original inline `top`/`display` on adjusted fixed headers/skip links) on hide without ever touching horizontal margins or paddings.
+  - Locked `#pena-floating-corner-host`, `#pena-highlighter-overlay-host`, and `[data-tm-prompt-host]` strictly out-of-flow on `document.documentElement` (`position: fixed !important; inset: 0 !important; pointer-events: none !important; overflow: visible !important;`).
+
+### B. Eliminated 10-Second Startup Stall on Simple Pages (`modules/highlighter.js`, `modules/stickyNotes.js`)
+- **Root Cause**: Both `Highlighter.waitForDOMReady(5000)` and `StickyNotes.waitForDOMReady(5000)` polled sequentially for `<article>`, `<main>`, `[role="main"]`, or `.content` — causing a 10-second delay before the Floating Corner mounted on pages without those landmarks (such as `privacy-policy.html`).
+- **Fix**: Updated `waitForDOMReady(1500)` in both modules to resolve immediately when `document.readyState !== 'loading'` and `document.body` has content.
+
+### C. Documentation & Regression Verification (`explaination.md`, `AGENTS.md`, `tests/validate-extension.mjs`)
+- Rewrote `explaination.md` from outdated `v7.5.9` to `v1.0.2` (accurate directory tree, MV3 security boundaries, Mermaid architecture diagram, zero-layout-shift isolation, and dev/test scripts) and codified the zero-layout-shift rule in `AGENTS.md`.
+- Added Playwright **Test 23** asserting zero layout shift on `privacy-policy.html` (`bodyLeft=193px`, `paddingTop=32px`, `paddingLeft=20px`), zero shift on flex `html`/`body` hosts with `>= 48px` padding (`flexLeft=290px`, `paddingTop=60px`), and lossless additive pin/unpin banner clearance (`32px -> 80px -> 32px`). Verified **27/27 PASS** and **18/18** CWS pre-flight checks (`dist/pena-v1.0.2.zip`).

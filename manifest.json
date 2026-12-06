@@ -1,0 +1,95 @@
+{
+  "manifest_version": 3,
+  "name": "Pena — Highlighter, Notes & Web Capture",
+  "version": "1.0.2",
+  "minimum_chrome_version": "116",
+  "homepage_url": "https://sifary.github.io/pena-chrome-extension/",
+  "description": "Highlight text, pin rich sticky notes, capture & annotate screenshots, format text, and convert timezones on any webpage.",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self';"
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    },
+    "default_popup": "popup.html",
+    "default_title": "Pena Productivity Suite"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage",
+    "tabs",
+    "activeTab",
+    "contextMenus",
+    "clipboardWrite",
+    "sidePanel",
+    "tabCapture",
+    "offscreen"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "run_at": "document_start",
+      "js": ["modules/theme-engine.js"]
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "run_at": "document_idle",
+      "js": [
+        "lib/DOMPurify.min.js",
+        "lib/html2canvas.min.js",
+        "lib/fabric.min.js",
+        "modules/debounceUtils.js",
+        "modules/settingsManager.js",
+        "modules/siteActivationManager.js",
+        "modules/layerManager.js",
+        "modules/logger.js",
+        "modules/dataMigration.js",
+        "modules/storageQuotaManager.js",
+        "modules/textFormatter.js",
+        "modules/contextMenuHandler.js",
+        "modules/keyboardShortcuts.js",
+        "modules/screenshotManager.js",
+        "modules/recordingManager.js",
+        "shared/v2-constants.js",
+        "shared/floating-config.js",
+        "shared/floating-menu-styles.js",
+        "shared/floating-menu-renderer.js",
+        "shared/highlighter-overlay.js",
+        "modules/highlighter.js",
+        "modules/noteKeyboardBlocker.js",
+        "modules/stickyNotes.js",
+        "modules/bookmarkManager.js",
+        "modules/highlightsSidepanel.js",
+        "modules/theme-mismatch-prompt.js",
+        "content_script_highlighter.js"
+      ],
+      "css": ["modules/styles/highlighter.css"]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "icons/icon-48.png"
+      ],
+      "matches": ["http://*/*", "https://*/*"],
+      "use_dynamic_url": true
+    }
+  ]
+}

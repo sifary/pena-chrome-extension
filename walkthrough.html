@@ -1,0 +1,1464 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pena Interactive Walkthrough &amp; QA Test-Drive (v1.0.2)</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --surface-alt: #eef2f8;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #dbe3ef;
+      --accent: #4f46e5;
+      --accent-2: #6366f1;
+      --accent-soft: rgba(79, 70, 229, 0.11);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --success: #10b981;
+      --success-soft: rgba(16, 185, 129, 0.12);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.11);
+      --shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+      --radius: 14px;
+      --code-bg: #e9eef7;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0b0e17;
+      --surface: #131724;
+      --surface-alt: #1b2234;
+      --text: #f4f4f6;
+      --muted: #9aa3b8;
+      --border: rgba(255, 255, 255, 0.1);
+      --accent: #6366f1;
+      --accent-2: #818cf8;
+      --accent-soft: rgba(99, 102, 241, 0.18);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.16);
+      --success: #34d399;
+      --success-soft: rgba(52, 211, 153, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.14);
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+      --code-bg: #1e273d;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    code, kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.86em;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 6px;
+      color: var(--text);
+    }
+
+    /* Top Utility Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      object-fit: contain;
+      box-shadow: 0 3px 10px rgba(99, 102, 241, 0.35);
+    }
+
+    .version-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-2);
+      border: 1px solid rgba(129, 140, 248, 0.35);
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .progress-chip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .progress-bar-mini {
+      width: 86px;
+      height: 7px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-2), var(--success));
+      transition: width 0.3s ease;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+    .btn:hover { border-color: var(--accent-2); color: var(--accent-2); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover { filter: brightness(1.1); color: #ffffff; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .btn-danger-ghost:hover { border-color: var(--danger); color: var(--danger); }
+
+    /* Context Notice Banner */
+    .context-banner {
+      max-width: 1180px;
+      margin: 18px auto 0;
+      padding: 12px 18px;
+      border-radius: 12px;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .context-banner.is-ext {
+      background: var(--amber-soft);
+      border-color: rgba(245, 158, 11, 0.4);
+    }
+    .context-banner.is-live {
+      background: var(--success-soft);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+    .context-banner-wrap { padding: 0 24px; }
+
+    /* Hero */
+    .hero {
+      background: linear-gradient(135deg, #0d1222 0%, #171e35 55%, #1d2244 100%);
+      color: #f8fafc;
+      padding: 40px 24px 36px;
+      border-bottom: 1px solid rgba(129, 140, 248, 0.25);
+    }
+
+    .hero-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 26px;
+      align-items: center;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(99, 102, 241, 0.2);
+      border: 1px solid rgba(129, 140, 248, 0.45);
+      color: #c7d2fe;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #818cf8;
+      box-shadow: 0 0 0 4px rgba(129, 140, 248, 0.25);
+    }
+
+    .hero h1 {
+      font-size: clamp(24px, 3.4vw, 36px);
+      font-weight: 800;
+      line-height: 1.18;
+      margin-bottom: 12px;
+      letter-spacing: -0.02em;
+    }
+
+    .hero h1 span { color: #a5b4fc; }
+    .hero p { color: #cbd5e1; font-size: 15px; max-width: 650px; }
+
+    .hero-checklist {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 18px 20px;
+    }
+
+    .hero-checklist h3 {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: #a5b4fc;
+      margin-bottom: 10px;
+    }
+
+    .hero-checklist ol {
+      margin-left: 18px;
+      font-size: 13px;
+      color: #e2e8f0;
+    }
+    .hero-checklist li { margin-bottom: 6px; }
+
+    /* Main Shell with Sidebar */
+    .layout {
+      max-width: 1180px;
+      margin: 24px auto 72px;
+      padding: 0 24px;
+      display: grid;
+      grid-template-columns: 275px minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 74px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--muted);
+      margin-bottom: 10px;
+      padding: 0 6px;
+    }
+
+    .nav-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      text-decoration: none;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+    }
+
+    .nav-link:hover {
+      background: var(--surface-alt);
+      border-color: var(--border);
+    }
+
+    .nav-link.is-complete {
+      background: var(--success-soft);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .nav-count {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .nav-link.is-complete .nav-count {
+      background: var(--success);
+      color: #052e16;
+    }
+
+    .stations-col {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      min-width: 0;
+    }
+
+    /* Station Card */
+    .station {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      scroll-margin-top: 82px;
+    }
+
+    .station-header {
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      background: color-mix(in srgb, var(--surface-alt) 50%, var(--surface));
+    }
+
+    .station-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent-2);
+      margin-bottom: 4px;
+    }
+
+    .station-header h2 {
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+    }
+
+    .station-subtitle {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .status-badge {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .status-badge.is-partial {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+    .status-badge.is-done {
+      background: var(--success-soft);
+      color: var(--success);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .station-body {
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* Interactive Sandbox Box */
+    .sandbox {
+      background: var(--surface-alt);
+      border: 1px dashed color-mix(in srgb, var(--accent-2) 45%, var(--border));
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+
+    .sandbox-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--accent-2);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .article-sample p {
+      margin-bottom: 10px;
+      font-size: 14px;
+    }
+    .article-sample p:last-child { margin-bottom: 0; }
+
+    .secret-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 11px 14px;
+      margin-top: 10px;
+      font-size: 13.5px;
+    }
+
+    /* Dual Scrollable Panes (Station 2) */
+    .dual-scroll-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .scroll-pane {
+      height: 210px;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 13px;
+    }
+    .scroll-pane h4 {
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--accent-2);
+      position: sticky;
+      top: -14px;
+      background: var(--surface);
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .scroll-pane p { margin-bottom: 12px; color: var(--muted); }
+
+    /* Chat Scrollable Target & Lazy Strip (Station 3) */
+    .chat-scroll-box {
+      height: 195px;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .chat-msg {
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      max-width: 86%;
+      border: 1px solid var(--border);
+    }
+    .chat-msg.is-user {
+      align-self: flex-end;
+      background: var(--accent-soft);
+      border-color: rgba(99, 102, 241, 0.35);
+    }
+    .chat-msg.is-bot {
+      align-self: flex-start;
+      background: var(--surface-alt);
+    }
+
+    .shortcut-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .shortcut-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+    }
+    .shortcut-card strong { display: block; margin-bottom: 4px; color: var(--accent-2); }
+
+    /* Recording Stage (Station 4) */
+    .rec-stage {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    #wt-rec-canvas {
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #0b0e17;
+      display: block;
+    }
+    .rec-clock {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--accent-2);
+    }
+
+    /* Formatter Inputs (Station 5) */
+    .fmt-field {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+    .fmt-editable {
+      min-height: 76px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+    .fmt-editable:focus, .fmt-field:focus { border-color: var(--accent-2); }
+
+    /* Scenarios Grid (Station 6) */
+    .scenario-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .scenario-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 13px;
+    }
+    .scenario-card strong { display: block; margin-bottom: 4px; color: var(--text); }
+    .scenario-card span { color: var(--muted); font-size: 12px; }
+
+    /* Theme Media Test Row (Station 7) */
+    .theme-test-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    /* Step Checklist */
+    .step-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .step-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      transition: all 0.15s ease;
+    }
+    .step-item.is-checked {
+      background: var(--success-soft);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+    .step-item input[type="checkbox"] {
+      margin-top: 3px;
+      width: 17px;
+      height: 17px;
+      accent-color: var(--success);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .step-item label { cursor: pointer; font-size: 13.5px; flex: 1; }
+    .step-item strong { display: block; font-size: 13.5px; margin-bottom: 2px; }
+    .step-item span { color: var(--muted); font-size: 12.5px; }
+
+    /* QA Footer + GIF Uploader */
+    .qa-bar {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .qa-note-input {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 13px;
+      font-family: inherit;
+    }
+    .qa-note-input:focus { outline: none; border-color: var(--accent-2); }
+
+    .verdict-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .verdict-btn {
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.14s ease;
+    }
+    .verdict-btn.is-pass {
+      background: var(--success-soft);
+      border-color: var(--success);
+      color: var(--success);
+    }
+    .verdict-btn.is-fail {
+      background: var(--danger-soft);
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .gif-box {
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: var(--surface-alt);
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .gif-box-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .gif-preview {
+      display: none;
+      max-width: 100%;
+      max-height: 240px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      object-fit: contain;
+    }
+    .gif-box.has-gif .gif-preview { display: block; }
+    .btn-clear-gif { display: none; }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      background: #131724;
+      color: #f4f4f6;
+      border: 1px solid rgba(129, 140, 248, 0.45);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 200;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 920px) {
+      .hero-inner, .layout, .dual-scroll-grid { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .qa-bar { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img id="wt-brand-logo" class="brand-logo" src="icons/icon-48.png" alt="Pena Logo" />
+      <span>Pena Interactive Walkthrough</span>
+      <span class="version-pill">v1.0.2</span>
+    </div>
+    <div class="topbar-controls">
+      <div class="progress-chip">
+        <span id="progress-text">0 / 0 steps</span>
+        <div class="progress-bar-mini"><div id="progress-fill" class="progress-fill"></div></div>
+      </div>
+      <button type="button" id="btn-theme" class="btn">☀️ Light Mode</button>
+      <button type="button" id="btn-export-qa" class="btn btn-primary">Copy QA Report (MD)</button>
+      <button type="button" id="btn-reset-all" class="btn btn-danger-ghost">Reset</button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-inner">
+      <div>
+        <div class="badge"><span class="pulse-dot"></span> Interactive Walkthrough &amp; QA Sandbox</div>
+        <h1>Master every <span>Pena</span> tool in one hands-on test drive.</h1>
+        <p>
+          Walk through highlighting, blur/solid redaction, multi-layer organization, pinned sticky notes,
+          5-mode screenshots with Studio ruler/rectangle highlighters, MP4/GIF screen recording, Unicode
+          formatting, World Clock, and the Whole-Page Theme Engine. Your checklist progress saves automatically.
+        </p>
+      </div>
+      <div class="hero-checklist">
+        <h3>Quick Start</h3>
+        <ol>
+          <li>Pin the redesigned <strong>Pena Top Banner</strong> or click the <strong>Floating Corner Orb</strong>.</li>
+          <li>Open the <strong>Pena Side Panel</strong> to watch highlights, sticky notes, shots, and videos sync in real time.</li>
+          <li>Check off each station below and click <strong>Copy QA Report</strong> to export a Markdown summary.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <div class="context-banner-wrap">
+    <div id="wt-context-banner" class="context-banner" role="status"></div>
+  </div>
+
+  <main class="layout">
+    <aside class="sidebar" aria-label="Walkthrough stations">
+      <div class="sidebar-title">Walkthrough Stations</div>
+      <ul class="nav-list">
+        <li><a class="nav-link" data-nav="s1" href="#station-1"><span>1. Highlight, Censor &amp; Layers</span><span class="nav-count" data-count="s1">0/4</span></a></li>
+        <li><a class="nav-link" data-nav="s2" href="#station-2"><span>2. Sticky Notes &amp; Scroll Pinning</span><span class="nav-count" data-count="s2">0/4</span></a></li>
+        <li><a class="nav-link" data-nav="s3" href="#station-3"><span>3. Screenshots &amp; Studio Tools</span><span class="nav-count" data-count="s3">0/4</span></a></li>
+        <li><a class="nav-link" data-nav="s4" href="#station-4"><span>4. Recording, MP4 &amp; GIF Export</span><span class="nav-count" data-count="s4">0/4</span></a></li>
+        <li><a class="nav-link" data-nav="s5" href="#station-5"><span>5. Unicode Text Formatter</span><span class="nav-count" data-count="s5">0/3</span></a></li>
+        <li><a class="nav-link" data-nav="s6" href="#station-6"><span>6. World Clock &amp; Timezones</span><span class="nav-count" data-count="s6">0/3</span></a></li>
+        <li><a class="nav-link" data-nav="s7" href="#station-7"><span>7. Popup Bar, Corner &amp; Theme</span><span class="nav-count" data-count="s7">0/4</span></a></li>
+        <li><a class="nav-link" data-nav="s8" href="#station-8"><span>8. Banner, Settings &amp; Privacy</span><span class="nav-count" data-count="s8">0/4</span></a></li>
+      </ul>
+    </aside>
+
+    <div class="stations-col">
+      <!-- STATION 1 -->
+      <section class="station" id="station-1">
+        <div class="station-header">
+          <div>
+            <div class="station-kicker">Station 01</div>
+            <h2>Highlight, Censor &amp; Multi-Layer Organization</h2>
+            <p class="station-subtitle">Test 11-color highlighting, Blur / Solid / Match-BG redaction, inline notes, and per-page Layers.</p>
+          </div>
+          <span class="status-badge" data-status="s1">Not Started</span>
+        </div>
+        <div class="station-body">
+          <div class="sandbox article-sample">
+            <div class="sandbox-label">
+              <span>Live Practice Passage</span>
+              <span>Select any phrase below</span>
+            </div>
+            <p>
+              <strong>Quarterly Architecture Brief:</strong> Modern web annotations stay completely local in
+              <code>chrome.storage.local</code> and IndexedDB so research notes load instantaneously across
+              page reloads and single-page app transitions.
+            </p>
+            <p>
+              Try creating a second layer (for example, <strong>Review Layer</strong>) from the Top Banner's
+              <strong>Layers</strong> dropdown so you can separate personal study highlights from client-ready
+              annotations on this exact same article.
+            </p>
+            <div class="secret-box">
+              <strong>Censor Redaction Targets (Fake Demo Data):</strong>
+              Token <code>sk-pena-demo-9941-alpha</code> &middot; Account ID <code>ACC-77482-PRIV</code> &middot;
+              Contact <code>alex.mercer@example.test</code>
+            </div>
+          </div>
+
+          <ul class="step-list">
+            <li class="step-item">
+              <input type="checkbox" id="s1-1" data-step="s1-1" />
+              <label for="s1-1">
+                <strong>Highlight &amp; edit an inline note</strong>
+                <span>Select a phrase above, pick a swatch in Popup Bar v2 or the Top Banner, click the highlight to add a note, and verify it appears inside the Side Panel <em>Highlights</em> tab with a swatch dot &amp; vibrant left border.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s1-2" data-step="s1-2" />
+              <label for="s1-2">
+                <strong>Censor sensitive tokens (Blur, Solid &amp; Match BG)</strong>
+                <span>Select a fake token above and click <em>Censor</em> in the Top Banner or Popup Bar. Click the censored span to switch between <code>Blur</code>, <code>Solid</code>, and <code>Match BG</code>, then test <em>Lock censored blurs</em> in the Popup.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s1-3" data-step="s1-3" />
+              <label for="s1-3">
+                <strong>Real-time Side Panel sync &amp; Highlight Note &rarr; Sticky Note</strong>
+                <span>Edit a highlight note directly inside the Side Panel, convert a highlight note into a Sticky Note (check the quick-stamp cleanup prompt!), and delete a highlight in the Side Panel to verify it unwraps immediately on the page.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s1-4" data-step="s1-4" />
+              <label for="s1-4">
+                <strong>Create, filter &amp; delete a Layer cleanly</strong>
+                <span>Create <code>Layer 2</code> in the dark-glass Layers dropdown, add a highlight on it, verify the Side Panel shows a Layer badge &amp; Layer filter dropdown, then right-click &amp; delete <code>Layer 2</code> and confirm zero orphaned items remain.</span>
+              </label>
+            </li>
+          </ul>
+
+          <div class="qa-bar">
+            <input type="text" class="qa-note-input" data-note="s1" placeholder="Station 1 QA observations..." />
+            <div class="verdict-group">
+              <button type="button" class="verdict-btn" data-verdict="s1" data-val="pass">Pass</button>
+              <button type="button" class="verdict-btn" data-verdict="s1" data-val="fail">Issue</button>
+            </div>
+          </div>
+          <div class="gif-box">
+            <div class="gif-box-row">
+              <span>Optional local preview GIF/screenshot for Station 1:</span>
+              <div>
+                <input type="file" class="gif-file-input" accept="image/*" />
+                <button type="button" class="btn btn-sm btn-clear-gif">Clear</button>
+              </div>
+            </div>
+            <img class="gif-preview" alt="Station 1 preview" />
+          </div>
+        </div>
+      </section>
+
+      <!-- STATION 2 -->
+      <section class="station" id="station-2">
+        <div class="station-header">
+          <div>
+            <div class="station-kicker">Station 02</div>
+            <h2>Stacked Sticky Notes &amp; Dual Scrollable Area Pinning</h2>
+            <p class="station-subtitle">Test the detached dark-glass Options Dock, compact 180px card, scrollable container pinning, and Highlight Picker.</p>
+          </div>
+          <span class="status-badge" data-status="s2">Not Started</span>
+        </div>
+        <div class="station-body">
+          <div class="sandbox">
+            <div class="sandbox-label">
+              <span>Dual Scrollable Panes Sandbox</span>
+              <button type="button" id="btn-copy-sample-img" class="btn btn-sm">Copy Sample PNG for Paste Test</button>
+            </div>
+            <div class="dual-scroll-grid">
+              <div id="wt-scroll-pane-a" class="scroll-pane">
+                <h4>Pane A &mdash; Engineering Spec Feed</h4>
+                <p><strong>1. Pinning Anchor:</strong> Drag a Pena Sticky Note over this pane and click the Pin toggle in the Options Dock to attach it to this scrollable container.</p>
+                <p><strong>2. Scroll Follow:</strong> Scroll down inside Pane A. The pinned note moves smoothly inside this viewport without dragging along Pane B.</p>
+                <p><strong>3. Compact Width:</strong> Notice the note body has a compact 180px minimum width while the detached dark-glass Options Dock stays readable even near screen edges.</p>
+                <p><strong>4. Bottom Anchor Marker:</strong> Try pinning a note near this bottom paragraph, scrolling back to the top, and clicking <em>Scroll to View</em> from the Side Panel's <em>Sticky Notes</em> tab!</p>
+                <p><strong>5. Padding Line:</strong> Extra scrollable content so Pane A has plenty of vertical travel for scroll-follow verification.</p>
+              </div>
+              <div id="wt-scroll-pane-b" class="scroll-pane">
+                <h4>Pane B &mdash; Design Review Comments</h4>
+                <p><strong>Comment #1:</strong> Inline swatch palette expands smoothly inside the Options Dock instead of being hidden behind nested popups.</p>
+                <p><strong>Comment #2:</strong> Independent scrolling here should leave any Sticky Note pinned to Pane A undisturbed.</p>
+                <p><strong>Comment #3:</strong> Click the Highlighter link icon in a Sticky Note's Options Dock to dim the page and attach its text to any existing highlight.</p>
+                <p><strong>Comment #4:</strong> Paste the sample PNG above (`Ctrl+V`) inside a Sticky Note to verify embedded rich-text image support.</p>
+                <p><strong>Comment #5:</strong> Extra scrollable content so Pane B scrolls independently from Pane A.</p>
+              </div>
+            </div>
+          </div>
+
+          <ul class="step-list">
+            <li class="step-item">
+              <input type="checkbox" id="s2-1" data-step="s2-1" />
+              <label for="s2-1">
+                <strong>Create a stacked Sticky Note &amp; verify idle fade / hover-peek</strong>
+                <span>Click <em>Add Note</em> in the Top Banner or Floating Corner. Confirm idle notes rest semi-transparent, hover reveals the Options Dock (with inline swatches), expanded state shows the formatting toolbar, and collapsed notes hover-peek cleanly without staying open.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s2-2" data-step="s2-2" />
+              <label for="s2-2">
+                <strong>Pin a Sticky Note to Scrollable Pane A</strong>
+                <span>Drag the note onto Pane A, toggle container pinning (<em>Pin to Area</em> vs <em>Pin to Page</em>), and scroll Pane A to verify the note tracks with the scrollable container.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s2-3" data-step="s2-3" />
+              <label for="s2-3">
+                <strong>Test Scroll to View in Side Panel <em>Sticky Notes</em> tab</strong>
+                <span>Scroll Pane A away from the note, open the Side Panel <em>Sticky Notes</em> tab (distinct from page-level <em>Notes</em>), and click the crosshair <em>Scroll to View</em> icon button.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s2-4" data-step="s2-4" />
+              <label for="s2-4">
+                <strong>Attach a Sticky Note to an existing Highlight</strong>
+                <span>Click the <em>Attach to Highlight</em> icon in the Sticky Note Options Dock; verify the page faintly greys out, click any Station 1 highlight (or click outside to cancel).</span>
+              </label>
+            </li>
+          </ul>
+
+          <div class="qa-bar">
+            <input type="text" class="qa-note-input" data-note="s2" placeholder="Station 2 QA observations..." />
+            <div class="verdict-group">
+              <button type="button" class="verdict-btn" data-verdict="s2" data-val="pass">Pass</button>
+              <button type="button" class="verdict-btn" data-verdict="s2" data-val="fail">Issue</button>
+            </div>
+          </div>
+          <div class="gif-box">
+            <div class="gif-box-row">
+              <span>Optional local preview GIF/screenshot for Station 2:</span>
+              <div>
+                <input type="file" class="gif-file-input" accept="image/*" />
+                <button type="button" class="btn btn-sm btn-clear-gif">Clear</button>
+              </div>
+            </div>
+            <img class="gif-preview" alt="Station 2 preview" />
+          </div>
+        </div>
+      </section>
+
+      <!-- STATION 3 -->
+      <section class="station" id="station-3">
+        <div class="station-header">
+          <div>
+            <div class="station-kicker">Station 03</div>
+            <h2>5-Mode Screenshots &amp; Studio Highlighter Controls</h2>
+            <p class="station-subtitle">Capture Area, Screen, Scrollable Area, Full Page, or Force Full Page, then annotate with Ruler, Handsfree &amp; Rectangle tools.</p>
+          </div>
+          <span class="status-badge" data-status="s3">Not Started</span>
+        </div>
+        <div class="station-body">
+          <div class="sandbox">
+            <div class="sandbox-label">
+              <span>Scrollable Chat Container Target (for Scrollable Area Capture)</span>
+              <span>Auto-detected by Pena Scrollable Area</span>
+            </div>
+            <div id="wt-chat-scroll" class="chat-scroll-box">
+              <div class="chat-msg is-bot"><strong>Pena Bot:</strong> Welcome! Use <em>Capture &rarr; Scrollable Area</em> to stitch just this inner conversation log without repeating sticky page headers.</div>
+              <div class="chat-msg is-user"><strong>You:</strong> Can I also highlight sections with an angled ruler inside the Screenshot Studio?</div>
+              <div class="chat-msg is-bot"><strong>Pena Bot:</strong> Yes! Switch to the Highlight tool, pick Ruler, and use <code>Alt+Scroll</code> for angle, <code>Ctrl+Scroll</code> for width, and <code>Shift+Scroll</code> for height.</div>
+              <div class="chat-msg is-user"><strong>You:</strong> What about highlighting a boxed UI panel with rounded corners?</div>
+              <div class="chat-msg is-bot"><strong>Pena Bot:</strong> Choose the <em>Rectangle</em> highlight mode, drag over any card, and adjust corner radius live with <code>Alt+Scroll</code>.</div>
+              <div class="chat-msg is-user"><strong>You:</strong> And can I re-open a saved screenshot later from the Side Panel?</div>
+              <div class="chat-msg is-bot"><strong>Pena Bot:</strong> Open the <em>Shots</em> tab in the Side Panel, filter by Current Page / Site / All Sites, rename inline, or click the pencil icon to re-edit in Studio!</div>
+            </div>
+
+            <div class="shortcut-grid">
+              <div class="shortcut-card">
+                <strong>Ruler Highlighter</strong>
+                <code>Alt+Scroll</code> Angle &middot; <code>Ctrl+Scroll</code> Length &middot; <code>Shift+Scroll</code> Height (1:1 aligned to ruler bounds)
+              </div>
+              <div class="shortcut-card">
+                <strong>Handsfree Highlighter</strong>
+                Draw freehand strokes &middot; <code>Shift+Scroll</code> adjusts stroke height/thickness live
+              </div>
+              <div class="shortcut-card">
+                <strong>Rectangle Highlighter</strong>
+                Click &amp; drag a highlight box &middot; <code>Alt+Scroll</code> adjusts corner radius
+              </div>
+            </div>
+          </div>
+
+          <ul class="step-list">
+            <li class="step-item">
+              <input type="checkbox" id="s3-1" data-step="s3-1" />
+              <label for="s3-1">
+                <strong>Test Area, Screen &amp; Scrollable Area capture modes</strong>
+                <span>Use the Top Banner <em>Capture ▾</em> menu, Popup, or Side Panel <em>Shots</em> tab to capture the chat log above or a cropped region.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s3-2" data-step="s3-2" />
+              <label for="s3-2">
+                <strong>Test Full Page &amp; Force Full Page stitching</strong>
+                <span>Verify Full Page captures the loaded page without duplicated sticky headers/toolbars, and Force Full Page scrolls through lazy sections automatically.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s3-3" data-step="s3-3" />
+              <label for="s3-3">
+                <strong>Verify Dark-Glass Studio Highlighter, Redact &amp; live sliders</strong>
+                <span>Test Highlight &amp; Redact (<strong>Pixelate · Blur · Solid</strong> × <strong>Rectangle · Ruler · Handsfree</strong>), verify live <code>°</code>/<code>px</code> readouts + sliders stay synced with <code>Alt/Ctrl/Shift+Scroll</code>, and try Callout badge counter + drag-to-draw Box.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s3-4" data-step="s3-4" />
+              <label for="s3-4">
+                <strong>Rename, filter &amp; re-edit in Side Panel <em>Shots</em> tab</strong>
+                <span>Save a screenshot, filter by Current Page / Site / All Sites, click the Edit icon to reopen it in Studio, and verify clean non-overlapping card actions.</span>
+              </label>
+            </li>
+          </ul>
+
+          <div class="qa-bar">
+            <input type="text" class="qa-note-input" data-note="s3" placeholder="Station 3 QA observations..." />
+            <div class="verdict-group">
+              <button type="button" class="verdict-btn" data-verdict="s3" data-val="pass">Pass</button>
+              <button type="button" class="verdict-btn" data-verdict="s3" data-val="fail">Issue</button>
+            </div>
+          </div>
+          <div class="gif-box">
+            <div class="gif-box-row">
+              <span>Optional local preview GIF/screenshot for Station 3:</span>
+              <div>
+                <input type="file" class="gif-file-input" accept="image/*" />
+                <button type="button" class="btn btn-sm btn-clear-gif">Clear</button>
+              </div>
+            </div>
+            <img class="gif-preview" alt="Station 3 preview" />
+          </div>
+        </div>
+      </section>
+
+      <!-- STATION 4 -->
+      <section class="station" id="station-4">
+        <div class="station-header">
+          <div>
+            <div class="station-kicker">Station 04</div>
+            <h2>Screen Recording, MP4 / GIF Export &amp; Video Player</h2>
+            <p class="station-subtitle">Record this live animated stage, play inline or fullscreen in a dedicated tab, and export WebM, MP4, or GIF.</p>
+          </div>
+          <span class="status-badge" data-status="s4">Not Started</span>
+        </div>
+        <div class="station-body">
+          <div class="sandbox">
+            <div class="sandbox-label">
+              <span>Live Motion Target (for Recording &amp; GIF Verification)</span>
+              <button type="button" id="btn-toggle-anim" class="btn btn-sm">Pause Motion</button>
+            </div>
+            <div class="rec-stage">
+              <canvas id="wt-rec-canvas" width="280" height="100"></canvas>
+              <div>
+                <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Live Frame Timer</div>
+                <div id="wt-rec-clock" class="rec-clock">00:00.0</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:4px;">
+                  Record 5&ndash;10s of this stage so you can test both MP4 export and GIF export (20s max cap for GIF).
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <ul class="step-list">
+            <li class="step-item">
+              <input type="checkbox" id="s4-1" data-step="s4-1" />
+              <label for="s4-1">
+                <strong>Start &amp; stop tab recording from Banner, Popup, or Side Panel</strong>
+                <span>Click <em>Record</em> (the button switches to red <em>Stop Rec</em> and shows the recording pill), capture ~6 seconds of motion, then stop and verify it saves in the <em>Videos</em> tab.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s4-2" data-step="s4-2" />
+              <label for="s4-2">
+                <strong>Play inline &amp; launch fullscreen tab player</strong>
+                <span>Click Play inside the Side Panel <em>Videos</em> card, then click the fullscreen expand icon to open the recording inside Pena's dedicated <code>video-player.html</code> tab.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s4-3" data-step="s4-3" />
+              <label for="s4-3">
+                <strong>Download as WebM or convert to MP4</strong>
+                <span>Verify the raw button shows <code>WEBM</code>, then expand MP4 export to pick Low / Normal / High resolution, check the estimated file size, and download an <code>.mp4</code>.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s4-4" data-step="s4-4" />
+              <label for="s4-4">
+                <strong>Convert short clip (&le; 20s) to animated GIF</strong>
+                <span>Select Low / Normal / High GIF quality, check the live size estimate &amp; 20s duration cap guard, and download a crisp looping <code>.gif</code>.</span>
+              </label>
+            </li>
+          </ul>
+
+          <div class="qa-bar">
+            <input type="text" class="qa-note-input" data-note="s4" placeholder="Station 4 QA observations..." />
+            <div class="verdict-group">
+              <button type="button" class="verdict-btn" data-verdict="s4" data-val="pass">Pass</button>
+              <button type="button" class="verdict-btn" data-verdict="s4" data-val="fail">Issue</button>
+            </div>
+          </div>
+          <div class="gif-box">
+            <div class="gif-box-row">
+              <span>Optional local preview GIF/screenshot for Station 4:</span>
+              <div>
+                <input type="file" class="gif-file-input" accept="image/*" />
+                <button type="button" class="btn btn-sm btn-clear-gif">Clear</button>
+              </div>
+            </div>
+            <img class="gif-preview" alt="Station 4 preview" />
+          </div>
+        </div>
+      </section>
+
+      <!-- STATION 5 -->
+      <section class="station" id="station-5">
+        <div class="station-header">
+          <div>
+            <div class="station-kicker">Station 05</div>
+            <h2>Unicode Text Formatter Anywhere</h2>
+            <p class="station-subtitle">Format text inside standard inputs, textareas, and contenteditable composers using keyboard shortcuts or context menu.</p>
+          </div>
+          <span class="status-badge" data-status="s5">Not Started</span>
+        </div>
+        <div class="station-body">
+          <div class="sandbox">
+            <div class="sandbox-label">
+              <span>Editable Fields Sandbox</span>
+              <button type="button" id="btn-reset-formatter" class="btn btn-sm">Restore Sample Text</button>
+            </div>
+            <input id="fmt-input" class="fmt-field" type="text" value="Quarterly Launch Update: Make this Bold, Italic, or UPPERCASE" />
+            <textarea id="fmt-textarea" class="fmt-field" rows="3">Shipping Pena v1.0.2 today! Try formatting key phrases into Bold, Italic, Serif, or Monospace Code like npm run test right inside this box.</textarea>
+            <div id="fmt-editable" class="fmt-editable" contenteditable="true">Select any words in this contenteditable block and press Ctrl+B, Ctrl+I, Ctrl+Shift+C, or right-click to open Pena Text Formatter.</div>
+          </div>
+
+          <ul class="step-list">
+            <li class="step-item">
+              <input type="checkbox" id="s5-1" data-step="s5-1" />
+              <label for="s5-1">
+                <strong>Format inside &lt;input&gt; and &lt;textarea&gt;</strong>
+                <span>Select words in the text fields above and press <code>Ctrl+B</code>, <code>Ctrl+I</code>, or right-click &rarr; <em>Pena Text Formatter</em>. Verify Popup Bar v2 does not interfere with editable fields.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s5-2" data-step="s5-2" />
+              <label for="s5-2">
+                <strong>Format inside contenteditable</strong>
+                <span>Select text inside the bottom rich box and apply Monospace / Bold / Strike styles cleanly.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s5-3" data-step="s5-3" />
+              <label for="s5-3">
+                <strong>Reset back to plain text</strong>
+                <span>Use the context menu <em>Clear Formatting</em> option or click <em>Restore Sample Text</em> above.</span>
+              </label>
+            </li>
+          </ul>
+
+          <div class="qa-bar">
+            <input type="text" class="qa-note-input" data-note="s5" placeholder="Station 5 QA observations..." />
+            <div class="verdict-group">
+              <button type="button" class="verdict-btn" data-verdict="s5" data-val="pass">Pass</button>
+              <button type="button" class="verdict-btn" data-verdict="s5" data-val="fail">Issue</button>
+            </div>
+          </div>
+          <div class="gif-box">
+            <div class="gif-box-row">
+              <span>Optional local preview GIF/screenshot for Station 5:</span>
+              <div>
+                <input type="file" class="gif-file-input" accept="image/*" />
+                <button type="button" class="btn btn-sm btn-clear-gif">Clear</button>
+              </div>
+            </div>
+            <img class="gif-preview" alt="Station 5 preview" />
+          </div>
+        </div>
+      </section>
+
+      <!-- STATION 6 -->
+      <section class="station" id="station-6">
+        <div class="station-header">
+          <div>
+            <div class="station-kicker">Station 06</div>
+            <h2>World Clock &amp; Timezone Planner</h2>
+            <p class="station-subtitle">Compare global slots in the 760px Popup Clock tab or standalone World Clock window and paste clean meeting summaries.</p>
+          </div>
+          <span class="status-badge" data-status="s6">Not Started</span>
+        </div>
+        <div class="station-body">
+          <div class="sandbox">
+            <div class="sandbox-label">
+              <span>Meeting Scenarios &amp; Paste Scratchpad</span>
+              <span>Open Popup &rarr; Clock or Side Panel 🌐</span>
+            </div>
+            <div class="scenario-grid">
+              <div class="scenario-card">
+                <strong>Global Launch Sync</strong>
+                <span>San Francisco (PST) &middot; London (GMT) &middot; Tokyo (JST) &mdash; find a 45-min overlap.</span>
+              </div>
+              <div class="scenario-card">
+                <strong>APAC / US Handoff</strong>
+                <span>New York (EST) &middot; Singapore (SGT) &middot; Sydney (AEDT) &mdash; pick a morning/evening slot.</span>
+              </div>
+              <div class="scenario-card">
+                <strong>EMEA / LATAM Review</strong>
+                <span>Berlin (CET) &middot; Bengaluru (IST) &middot; S&atilde;o Paulo (BRT) &mdash; compare working hours.</span>
+              </div>
+            </div>
+            <textarea class="fmt-field" rows="2" placeholder="Paste your copied timezone schedule from Pena World Clock here..."></textarea>
+          </div>
+
+          <ul class="step-list">
+            <li class="step-item">
+              <input type="checkbox" id="s6-1" data-step="s6-1" />
+              <label for="s6-1">
+                <strong>Dynamic 760px wide Clock tab in Popup</strong>
+                <span>Open the Pena Popup and click the <em>Clock</em> tab; verify it expands cleanly to <code>760px</code> wide and snaps back to <code>420px</code> on other tabs.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s6-2" data-step="s6-2" />
+              <label for="s6-2">
+                <strong>Launch standalone World Clock from Side Panel header</strong>
+                <span>Click the Globe icon in the Side Panel top-right action bar to open the full World Clock planner page.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s6-3" data-step="s6-3" />
+              <label for="s6-3">
+                <strong>Drag to reorder, hover (+), toggle 12h/24h &amp; copy formatted slots</strong>
+                <span>Drag row handles to reorder timezones, hover between rows to insert a timezone via <code>(+)</code>, toggle <code>12h/24h</code>, scrub the meeting bar, and paste copied slots above.</span>
+              </label>
+            </li>
+          </ul>
+
+          <div class="qa-bar">
+            <input type="text" class="qa-note-input" data-note="s6" placeholder="Station 6 QA observations..." />
+            <div class="verdict-group">
+              <button type="button" class="verdict-btn" data-verdict="s6" data-val="pass">Pass</button>
+              <button type="button" class="verdict-btn" data-verdict="s6" data-val="fail">Issue</button>
+            </div>
+          </div>
+          <div class="gif-box">
+            <div class="gif-box-row">
+              <span>Optional local preview GIF/screenshot for Station 6:</span>
+              <div>
+                <input type="file" class="gif-file-input" accept="image/*" />
+                <button type="button" class="btn btn-sm btn-clear-gif">Clear</button>
+              </div>
+            </div>
+            <img class="gif-preview" alt="Station 6 preview" />
+          </div>
+        </div>
+      </section>
+
+      <!-- STATION 7 -->
+      <section class="station" id="station-7">
+        <div class="station-header">
+          <div>
+            <div class="station-kicker">Station 07</div>
+            <h2>Popup Bar v2, Floating Corner &amp; Whole-Page Theme Engine</h2>
+            <p class="station-subtitle">Customize your selection toolbar style, corner launcher dock, scroll-hide sensor, and independent Light/Dark page themes.</p>
+          </div>
+          <span class="status-badge" data-status="s7">Not Started</span>
+        </div>
+        <div class="station-body">
+          <div class="sandbox">
+            <div class="sandbox-label">
+              <span>Scroll Sensor &amp; Theme Polarity Test Zone</span>
+              <span id="scroll-indicator">Scroll Y: 0px (Idle)</span>
+            </div>
+            <p style="font-size:13.5px;color:var(--muted);">
+              Scroll up and down to test the Floating Corner Menu's auto-hide sensor, then toggle
+              <strong>Page Theme</strong> (Site Default / Light / Dark) in the Pena Popup or the Top Banner's
+              <strong>Theme</strong> button to inspect contrast, logo preservation, and highlighter palette separation.
+            </p>
+            <div class="theme-test-row">
+              <img src="icons/icon-48.png" alt="Logo contrast test" width="36" height="36" style="border-radius:8px;" />
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-label="Monochrome SVG icon test">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 3" />
+              </svg>
+              <span style="font-size:13px;">
+                <strong>Media &amp; Icon Check:</strong> Brand logos stay crisp while monochrome inline SVGs adapt automatically when Page Theme flips polarity.
+              </span>
+            </div>
+          </div>
+
+          <ul class="step-list">
+            <li class="step-item">
+              <input type="checkbox" id="s7-1" data-step="s7-1" />
+              <label for="s7-1">
+                <strong>Switch between all 4 Popup Bar v2 modes</strong>
+                <span>In Popup &rarr; Features (or Style Studio), test <em>Morphing Pill</em>, <em>Radial Wheel</em>, <em>Margin Rail</em>, and <em>Quick-Stamp</em>; verify all 4 include Sticky Note &amp; Blur/Solid/Match-BG censor options.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s7-2" data-step="s7-2" />
+              <label for="s7-2">
+                <strong>Switch all 4 Floating Corner Menu v2 styles &amp; corner actions</strong>
+                <span>Try <em>Morphing Card</em>, <em>Speed Dial Stack</em>, <em>Radial Quarter-Arc</em>, and <em>Expanding Pill</em>, check the animated Pena gradient &amp; idle semi-transparency, and test per-site <em>Move Left/Right</em> and <em>Hide Here</em>.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s7-3" data-step="s7-3" />
+              <label for="s7-3">
+                <strong>Cycle Whole-Page Theme independently from Highlighter</strong>
+                <span>Toggle <em>Light / Dark / Site Default</em> in Popup or Top Banner; confirm <code>tm_*</code> theme state never disables <code>hl_enabled</code> and censor-only pages never trigger theme mismatch prompts.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s7-4" data-step="s7-4" />
+              <label for="s7-4">
+                <strong>Fine-tune Brightness, Contrast &amp; Warmth sliders</strong>
+                <span>Open <em>Fine-tune contrast, warmth &amp; logos</em> inside the Popup Page Theme card and confirm instant visual feedback.</span>
+              </label>
+            </li>
+          </ul>
+
+          <div class="qa-bar">
+            <input type="text" class="qa-note-input" data-note="s7" placeholder="Station 7 QA observations..." />
+            <div class="verdict-group">
+              <button type="button" class="verdict-btn" data-verdict="s7" data-val="pass">Pass</button>
+              <button type="button" class="verdict-btn" data-verdict="s7" data-val="fail">Issue</button>
+            </div>
+          </div>
+          <div class="gif-box">
+            <div class="gif-box-row">
+              <span>Optional local preview GIF/screenshot for Station 7:</span>
+              <div>
+                <input type="file" class="gif-file-input" accept="image/*" />
+                <button type="button" class="btn btn-sm btn-clear-gif">Clear</button>
+              </div>
+            </div>
+            <img class="gif-preview" alt="Station 7 preview" />
+          </div>
+        </div>
+      </section>
+
+      <!-- STATION 8 -->
+      <section class="station" id="station-8">
+        <div class="station-header">
+          <div>
+            <div class="station-kicker">Station 08</div>
+            <h2>Redesigned Top Banner, Header Settings &amp; Local-First Privacy</h2>
+            <p class="station-subtitle">Verify the dark-glass Pena Top Banner layout, Side Panel header Settings gear icon, persistence across reloads, and 100% local backup.</p>
+          </div>
+          <span class="status-badge" data-status="s8">Not Started</span>
+        </div>
+        <div class="station-body">
+          <div class="sandbox">
+            <div class="sandbox-label">
+              <span>Reload &amp; Persistence Check</span>
+              <button type="button" id="btn-reload-test" class="btn btn-sm">Reload Page to Test Persistence</button>
+            </div>
+            <p style="font-size:13.5px;color:var(--muted);">
+              All highlights, layers, sticky notes, bookmarks, screenshots, and video recordings stay 100% local on
+              your device (no external cloud accounts or third-party servers). Export and restore JSON snapshots
+              anytime from Popup &rarr; Backup or the Side Panel Settings gear icon.
+            </p>
+          </div>
+
+          <ul class="step-list">
+            <li class="step-item">
+              <input type="checkbox" id="s8-1" data-step="s8-1" />
+              <label for="s8-1">
+                <strong>Inspect the redesigned dark-glass Pena Top Banner</strong>
+                <span>Confirm Pena branding &amp; logo (no StartNote), Highlight + Censor + 11 circular swatches, dark-glass Layers dropdown, and the <em>Tools</em> section (Add Note, Bookmark, 5-mode Capture split menu, Record, Theme cycler, Sidepanel).</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s8-2" data-step="s8-2" />
+              <label for="s8-2">
+                <strong>Toggle Settings from the Side Panel header gear icon</strong>
+                <span>Verify <em>Settings</em> is no longer a tab in the Side Panel tab strip — instead click the gear icon in the top-right header to toggle Settings on/off smoothly.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s8-3" data-step="s8-3" />
+              <label for="s8-3">
+                <strong>Test per-site Banner Pin &amp; Disable Highlighter</strong>
+                <span>In Popup &rarr; Sites, pin/unpin the banner or disable the highlighter on a site while keeping Capture &amp; Sticky Notes active.</span>
+              </label>
+            </li>
+            <li class="step-item">
+              <input type="checkbox" id="s8-4" data-step="s8-4" />
+              <label for="s8-4">
+                <strong>Verify Bookmarks CRUD, reload persistence &amp; full-workspace Export/Import</strong>
+                <span>Add/filter/edit a Bookmark in the Side Panel, click <em>Reload Page</em> above to confirm highlights/layers/notes restore cleanly, and verify Popup / Side Panel JSON &amp; Markdown workspace backup export/import.</span>
+              </label>
+            </li>
+          </ul>
+
+          <div class="qa-bar">
+            <input type="text" class="qa-note-input" data-note="s8" placeholder="Station 8 QA observations..." />
+            <div class="verdict-group">
+              <button type="button" class="verdict-btn" data-verdict="s8" data-val="pass">Pass</button>
+              <button type="button" class="verdict-btn" data-verdict="s8" data-val="fail">Issue</button>
+            </div>
+          </div>
+          <div class="gif-box">
+            <div class="gif-box-row">
+              <span>Optional local preview GIF/screenshot for Station 8:</span>
+              <div>
+                <input type="file" class="gif-file-input" accept="image/*" />
+                <button type="button" class="btn btn-sm btn-clear-gif">Clear</button>
+              </div>
+            </div>
+            <img class="gif-preview" alt="Station 8 preview" />
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="walkthrough.js"></script>
+</body>
+</html>

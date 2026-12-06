@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Pena Productivity Suite</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="preact-modules/worldclock-tailwind.css">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    html { width: 420px; max-height: 580px; }
+    html.is-clock-wide { width: 760px; max-height: 600px; }
+    body {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #f8fafc;
+      padding: 16px;
+      overflow-y: auto;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .header h1 {
+      font-size: 17px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .popup-logo-img {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      object-fit: contain;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+    .version-pill {
+      font-size: 11px;
+      background: rgba(251, 191, 36, 0.16);
+      color: #fde68a;
+      border: 1px solid rgba(251, 191, 36, 0.4);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      padding-bottom: 6px;
+    }
+    .tab {
+      flex: 1;
+      padding: 7px 8px;
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      border-radius: 6px;
+      transition: all 0.15s ease;
+    }
+    .tab:hover { color: #f8fafc; background: rgba(255, 255, 255, 0.06); }
+    .tab.active { color: #ffffff; background: #0a66c2; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+    .card {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .card h2 {
+      font-size: 13px;
+      font-weight: 700;
+      color: #e2e8f0;
+      margin-bottom: 10px;
+    }
+    .btn {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 6px;
+      border: none;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:last-child { margin-bottom: 0; }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: #0a66c2; color: #ffffff; }
+    .btn-primary:hover { background: #004182; }
+    .btn-secondary { background: rgba(255, 255, 255, 0.12); color: #f8fafc; }
+    .btn-secondary:hover { background: rgba(255, 255, 255, 0.2); }
+    .btn-amber { background: #d97706; color: #ffffff; }
+    .btn-amber:hover { background: #b45309; }
+    .btn-row { display: flex; gap: 8px; margin-bottom: 8px; }
+    .btn-row .btn { margin-bottom: 0; }
+    .checkbox-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+      color: #e2e8f0;
+    }
+    .checkbox-item:last-child { margin-bottom: 0; }
+    .checkbox-item input[type="checkbox"] { width: auto; cursor: pointer; }
+    .checkbox-item label { cursor: pointer; flex: 1; }
+    .info-text { font-size: 11.5px; color: #94a3b8; line-height: 1.45; margin-top: 4px; }
+    .shortcuts-box {
+      background: rgba(0, 0, 0, 0.25);
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      line-height: 1.65;
+      color: #cbd5e1;
+    }
+    .shortcuts-box code {
+      background: rgba(255, 255, 255, 0.14);
+      padding: 1px 5px;
+      border-radius: 3px;
+      color: #fde68a;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .site-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      background: rgba(0, 0, 0, 0.22);
+      border-radius: 5px;
+      margin-top: 6px;
+      font-size: 12px;
+    }
+    .site-remove {
+      background: #dc2626;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .input-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .input-row input {
+      flex: 1;
+      padding: 7px 9px;
+      border-radius: 5px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 12px;
+    }
+    .status-msg {
+      font-size: 12px;
+      color: #86efac;
+      margin-top: 8px;
+      min-height: 16px;
+      text-align: center;
+    }
+    .style-radio-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .style-radio-btn {
+      padding: 7px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .style-radio-btn:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+    .style-radio-btn.is-active {
+      background: #4f46e5;
+      border-color: #818cf8;
+      color: #ffffff;
+    }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-size: 12.5px;
+    }
+    .setting-sub {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    /* Whole-Page Theme Card (tm-*) */
+    .tm-card {
+      background: #131724;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      border-radius: 12px;
+      padding: 12px 13px;
+      margin-bottom: 12px;
+      color: #F8FAFC;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .tm-card.is-restricted {
+      opacity: 0.6;
+      pointer-events: none;
+    }
+    .tm-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .tm-heading { font-size: 13px; font-weight: 700; display: block; }
+    .tm-sub { font-size: 11px; color: #94A3B8; margin-top: 1px; }
+    .tm-host-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.18);
+      color: #C7D2FE;
+      max-width: 130px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tm-segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: #0B0D14;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 9px;
+      padding: 3px;
+    }
+    .tm-seg-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #94A3B8;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 4px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 130ms ease;
+    }
+    .tm-seg-btn:hover { color: #FFFFFF; }
+    .tm-seg-btn.is-active {
+      background: #4F46E5;
+      color: #FFFFFF;
+      box-shadow: 0 2px 8px rgba(79, 70, 229, 0.45);
+    }
+    .tm-check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #CBD5E1;
+      cursor: pointer;
+    }
+    .tm-finetune {
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding-top: 8px;
+      font-size: 12px;
+      color: #94A3B8;
+    }
+    .tm-finetune summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: #CBD5E1;
+    }
+    .tm-finetune-body {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .tm-slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 11.5px;
+      color: #CBD5E1;
+    }
+    .tm-slider-row span {
+      display: flex;
+      justify-content: space-between;
+    }
+    .tm-slider-row em { font-style: normal; color: #818CF8; font-weight: 600; }
+    .tm-engine-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: #CBD5E1;
+    }
+    .tm-engine-row select {
+      background: #0B0D14;
+      color: #F8FAFC;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      padding: 4px 8px;
+      font-size: 11.5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1><img src="icons/icon-48.png" class="popup-logo-img" alt="Pena logo" width="22" height="22"> Pena</h1>
+    <span id="versionValue" class="version-pill">v1.0.2</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="actions">Actions</button>
+    <button class="tab" data-tab="clock">Clock</button>
+    <button class="tab" data-tab="features">Features</button>
+    <button class="tab" data-tab="sites">Sites</button>
+    <button class="tab" data-tab="backup">Backup</button>
+  </div>
+
+  <!-- Actions Tab -->
+  <div class="tab-content active" data-tab="actions">
+    <div class="card">
+      <h2>⚡ Quick Tools</h2>
+      <button id="openSidepanelBtn" class="btn btn-primary">📒 Open Smart Notes Side Panel</button>
+      <button id="openWorldClockBtn" class="btn btn-amber">🌍 Open World Clock &amp; Timezone Planner</button>
+      <div class="setting-sub" style="margin: 8px 0 5px; font-weight: 700; color: #cbd5e1;">📸 Screenshot</div>
+      <div class="btn-row">
+        <button id="captureRegionBtn" class="btn btn-secondary" title="Drag to capture a selected area">✂️ Area</button>
+        <button id="captureVisibleBtn" class="btn btn-secondary" title="Capture the visible viewport">📷 Screen</button>
+        <button id="captureScrollableBtn" class="btn btn-secondary" title="Capture just the content area within the page that is scrollable (e.g. chat space)">📜 Scrollable</button>
+      </div>
+      <div class="btn-row">
+        <button id="captureFullPageBtn" class="btn btn-secondary" title="Capture the full scrollable page as currently loaded">📄 Full Page</button>
+        <button id="captureForceFullPageBtn" class="btn btn-secondary" title="Auto-scroll to load lazy content and capture the full page">⚡ Force Full Page</button>
+      </div>
+      <button id="recordTabBtn" class="btn btn-secondary">🎥 Record Current Tab</button>
+      <button id="openGuideBtn" class="btn btn-secondary">📖 Interactive Walkthrough</button>
+    </div>
+
+    <!-- Standalone Whole-Page Theme Switcher -->
+    <section class="tm-card" id="tm-page-theme-card">
+      <div class="tm-header">
+        <div>
+          <strong class="tm-heading">Page Theme</strong>
+          <div class="tm-sub">Works on any site &mdash; independent of highlighter</div>
+        </div>
+        <span class="tm-host-pill" id="tm-current-host">Loading...</span>
+      </div>
+
+      <div class="tm-segmented" id="tm-mode-group" role="radiogroup" aria-label="Whole page theme mode">
+        <button type="button" class="tm-seg-btn is-active" data-mode="auto" role="radio" aria-checked="true">Site Default</button>
+        <button type="button" class="tm-seg-btn" data-mode="light" role="radio" aria-checked="false">Light</button>
+        <button type="button" class="tm-seg-btn" data-mode="dark" role="radio" aria-checked="false">Dark</button>
+      </div>
+
+      <label class="tm-check-row">
+        <input type="checkbox" id="tm-apply-global" />
+        <span>Apply as default for all sites</span>
+      </label>
+
+      <label class="tm-check-row">
+        <input type="checkbox" id="tm-censor-lock" />
+        <span>Lock censored blurs (Screenshot Safe)</span>
+      </label>
+
+      <details class="tm-finetune">
+        <summary>Fine-tune contrast, warmth &amp; logos</summary>
+        <div class="tm-finetune-body">
+          <label class="tm-slider-row">
+            <span>Brightness <em id="tm-bright-val">100%</em></span>
+            <input type="range" id="tm-brightness" min="75" max="120" value="100" />
+          </label>
+          <label class="tm-slider-row">
+            <span>Contrast <em id="tm-contrast-val">100%</em></span>
+            <input type="range" id="tm-contrast" min="85" max="125" value="100" />
+          </label>
+          <label class="tm-slider-row">
+            <span>Warmth <em id="tm-warmth-val">0%</em></span>
+            <input type="range" id="tm-warmth" min="0" max="45" value="0" />
+          </label>
+          <label class="tm-check-row">
+            <input type="checkbox" id="tm-fix-media" checked />
+            <span>Enhance logos &amp; dim bright photos</span>
+          </label>
+          <div class="tm-engine-row">
+            <label for="tm-engine-select">Engine</label>
+            <select id="tm-engine-select">
+              <option value="smart">Smart (Keeps Gradients)</option>
+              <option value="filter">Fast Filter (Instant)</option>
+            </select>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <div class="card">
+      <h2>📌 Site Controls</h2>
+      <div id="currentDomainText" class="info-text" style="margin-bottom: 8px; color: #e2e8f0;">Checking current tab…</div>
+      <div class="btn-row">
+        <button id="toggleSiteBannerBtn" class="btn btn-secondary">Pin Banner Here</button>
+        <button id="toggleSiteHighlighterBtn" class="btn btn-secondary">Disable Highlighter Here</button>
+      </div>
+      <button id="toggleSiteFabBtn" class="btn btn-secondary" style="margin-top: 6px;">Hide Floating Button Here</button>
+      <p class="info-text">Disable the text highlighter or floating button on specific sites while keeping Capture, Notes &amp; Side Panel active.</p>
+    </div>
+
+    <div class="card">
+      <h2>🎨 Popup Bar &amp; Floating Button</h2>
+      <div class="style-radio-grid" id="popup-style-grid">
+        <button type="button" class="style-radio-btn" data-style="pill">Morphing Pill</button>
+        <button type="button" class="style-radio-btn" data-style="radial">Radial Wheel</button>
+        <button type="button" class="style-radio-btn" data-style="rail">Margin Rail</button>
+        <button type="button" class="style-radio-btn" data-style="stamp">Quick-Stamp</button>
+      </div>
+      <div class="setting-row">
+        <div>
+          <strong>Floating Corner Button</strong>
+          <div class="setting-sub">Current style: <span id="currentFabStyle">Morphing Card</span></div>
+        </div>
+        <input type="checkbox" id="toggleFabEnabled" aria-label="Enable floating corner button" />
+      </div>
+      <button type="button" id="openPlaygroundBtn" class="btn btn-secondary">Open Style Studio ↗</button>
+    </div>
+  </div>
+
+  <!-- Clock Tab -->
+  <div class="tab-content" data-tab="clock">
+    <div id="popup-worldclock-root">Loading World Clock…</div>
+  </div>
+
+  <!-- Features & Shortcuts Tab -->
+  <div class="tab-content" data-tab="features">
+    <div class="card">
+      <h2>✨ Enabled Tools</h2>
+      <div class="checkbox-item">
+        <input type="checkbox" id="featureHighlighter">
+        <label for="featureHighlighter">Web Highlighter, Sticky Notes &amp; Floating Button</label>
+      </div>
+      <div class="checkbox-item">
+        <input type="checkbox" id="featureContextMenu">
+        <label for="featureContextMenu">Right-Click Unicode Text Formatter</label>
+      </div>
+      <div class="checkbox-item">
+        <input type="checkbox" id="shortcutsEnabled">
+        <label for="shortcutsEnabled">Keyboard Shortcuts in Text Inputs</label>
+      </div>
+      <div class="checkbox-item">
+        <input type="checkbox" id="featureStorageQuota">
+        <label for="featureStorageQuota">Enforce Storage Quotas (notes, screenshots)</label>
+      </div>
+      <div class="checkbox-item">
+        <input type="checkbox" id="recordingQuotaEnforced">
+        <label for="recordingQuotaEnforced">Enforce 150MB Recording Cap</label>
+      </div>
+      <button id="saveFeaturesBtn" class="btn btn-primary" style="margin-top: 10px;">Save Preferences</button>
+    </div>
+
+    <div class="card">
+      <h2>⌨️ Unicode Formatting Shortcuts</h2>
+      <div class="shortcuts-box">
+        <code>Ctrl+B</code> Bold • <code>Ctrl+I</code> Italic • <code>Ctrl+Shift+C</code> Code<br>
+        <code>Ctrl+Shift+B</code> Bold Serif • <code>Ctrl+Shift+N</code> Clear Style<br>
+        <code>Ctrl+Shift+U</code> UPPER • <code>Ctrl+Shift+L</code> lower • <code>Ctrl+Shift+T</code> Toggle<br>
+        <code>Ctrl+Shift+S</code> Screenshot Capture
+      </div>
+    </div>
+  </div>
+
+  <!-- Sites Tab -->
+  <div class="tab-content" data-tab="sites">
+    <div class="card">
+      <h2>🌐 Pinned Banner Sites</h2>
+      <p class="info-text">Sites listed here automatically display Pena's quick-access top banner.</p>
+      <div class="input-row">
+        <input type="text" id="addSiteInput" placeholder="e.g. wikipedia.org">
+        <button id="addSiteBtn" class="btn btn-primary" style="width: auto; margin-bottom: 0;">Add</button>
+      </div>
+      <div id="whitelistedSitesList" style="margin-top: 10px;"></div>
+    </div>
+
+    <div class="card">
+      <h2>🚫 Highlighter-Disabled Sites</h2>
+      <p class="info-text">Sites where text highlighting is turned off (Capture, Notes &amp; Side Panel stay available).</p>
+      <div class="input-row">
+        <input type="text" id="addDisabledSiteInput" placeholder="e.g. facebook.com">
+        <button id="addDisabledSiteBtn" class="btn btn-secondary" style="width: auto; margin-bottom: 0;">Disable</button>
+      </div>
+      <div id="disabledHighlighterSitesList" style="margin-top: 10px;"></div>
+    </div>
+
+    <div class="card">
+      <h2>👻 Hidden Floating Button Sites</h2>
+      <p class="info-text">Sites where the floating corner button is hidden. Click Re-enable to restore it.</p>
+      <div id="disabledFabSitesList" style="margin-top: 10px;"></div>
+    </div>
+  </div>
+
+  <!-- Backup Tab -->
+  <div class="tab-content" data-tab="backup">
+    <div class="card">
+      <h2>💾 Full Workspace Backup (Local)</h2>
+      <div class="btn-row">
+        <button id="localDbExportBtn" class="btn btn-secondary">⬇ Export JSON</button>
+        <button id="localDbImportBtn" class="btn btn-secondary">⬆ Import JSON</button>
+      </div>
+      <p class="info-text">Exports and restores all notes, highlights, layers, sticky notes, bookmarks, collections, screenshots, World Clock, and settings (binary tab recordings stay local).</p>
+    </div>
+
+    <div class="card">
+      <button id="resetSettingsBtn" class="btn btn-secondary">Reset Settings to Defaults</button>
+    </div>
+  </div>
+
+  <div id="statusMsg" class="status-msg"></div>
+
+  <script src="shared/v2-constants.js"></script>
+  <script src="shared/floating-config.js"></script>
+  <script src="utils/storage.js"></script>
+  <script src="modules/localDb.js"></script>
+  <script src="utils/export-import.js"></script>
+  <script src="modules/dataMigration.js"></script>
+  <script src="popup.js"></script>
+  <script type="module" src="worldclock-embed.js"></script>
+</body>
+</html>

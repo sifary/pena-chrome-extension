@@ -1,0 +1,17 @@
+# Dependencies & build outputs
+node_modules/
+tests/node_modules/
+dist/
+
+# Local design prototypes & reference mockups (kept local, not needed in public repo)
+ExampleImplementation/
+store-assets/bestExamples/
+tests/.pw-user-data/
+
+# Environment & OS files
+.env
+*.log
+*.crx
+*.pem
+.DS_Store
+Thumbs.db

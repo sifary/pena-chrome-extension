@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pena Side Panel</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="sp-header">
+      <div class="sp-brand">
+        <img src="icons/icon-48.png" class="sp-logo-img" alt="Pena logo" width="22" height="22">
+        <span class="sp-title">Pena</span>
+        <span id="current-site-pill" class="sp-site-pill" title="Current page">This Page</span>
+      </div>
+      <div class="sp-header-actions">
+        <button type="button" id="btn-open-walkthrough" class="sp-icon-btn" title="Open Pena Interactive Walkthrough" aria-label="Open Pena Walkthrough">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        </button>
+        <button type="button" id="btn-open-worldclock" class="sp-icon-btn" title="Open World Clock &amp; Timezone Planner" aria-label="Open World Clock">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        </button>
+        <button type="button" id="btn-open-settings" class="sp-icon-btn" title="Settings &amp; Data Management" aria-label="Settings">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <nav class="tabs" aria-label="Side panel sections">
+      <button id="tab-current" class="active">📝 Notes</button>
+      <button id="tab-all">📌 Sticky Notes</button>
+      <button id="tab-highlights">🖍️ Highlights</button>
+      <button id="tab-bookmarks">🔖 Bookmarks</button>
+      <button id="tab-captured">📸 Shots</button>
+      <button id="tab-recorded">🎥 Videos</button>
+    </nav>
+
+    <main id="content-current" class="tab-content active">
+      <div class="toolbar-row">
+        <select id="notes-scope" class="select-input" aria-label="Notes scope">
+          <option value="current_url" selected>Current Page</option>
+          <option value="current_domain">Current Site</option>
+          <option value="all">All Sites</option>
+        </select>
+        <input type="text" id="search-current-notes" class="search-input" placeholder="Search notes...">
+      </div>
+      <div id="notes-list" class="card-list"></div>
+      <button id="btn-add-note" class="btn-primary-full">+ New Note</button>
+    </main>
+
+    <main id="content-all" class="tab-content hidden">
+      <div class="toolbar-row">
+        <select id="sticky-scope" class="select-input" aria-label="Sticky notes scope">
+          <option value="all" selected>All Sites</option>
+          <option value="current_url">Current Page</option>
+          <option value="current_domain">Current Site</option>
+        </select>
+        <select id="sticky-layer-filter" class="select-input hidden" aria-label="Sticky notes layer filter">
+          <option value="all">All Layers</option>
+        </select>
+        <input type="text" id="search-notes" class="search-input" placeholder="Search sticky notes...">
+      </div>
+      <div id="all-notes-list" class="card-list"></div>
+    </main>
+
+    <main id="content-highlights" class="tab-content hidden">
+      <div class="toolbar-row">
+        <select id="highlights-scope" class="select-input" aria-label="Highlights scope">
+          <option value="current_url">Current Page</option>
+          <option value="current_domain">Current Site</option>
+          <option value="all">All Sites</option>
+        </select>
+        <select id="highlights-layer-filter" class="select-input hidden" aria-label="Highlights layer filter">
+          <option value="all">All Layers</option>
+        </select>
+        <input type="text" id="search-highlights" class="search-input" placeholder="Search highlights...">
+      </div>
+      <div id="highlights-list" class="card-list"></div>
+    </main>
+
+    <main id="content-bookmarks" class="tab-content hidden">
+      <div class="sp-bm-quickbar">
+        <button type="button" id="btn-sp-add-bookmark" class="btn-primary sp-bm-btn" title="Bookmark the current page">+ Bookmark Page</button>
+        <button type="button" id="btn-sp-new-collection" class="btn-secondary sp-bm-btn" title="Create a new bookmark collection">+ Collection</button>
+      </div>
+      <div class="toolbar-row">
+        <select id="bookmarks-scope" class="select-input" aria-label="Bookmarks scope">
+          <option value="all" selected>All Sites</option>
+          <option value="current_url">Current Page</option>
+          <option value="current_domain">Current Site</option>
+        </select>
+        <select id="bookmarks-collection-filter" class="select-input" aria-label="Bookmark collection filter">
+          <option value="all" selected>All Collections</option>
+        </select>
+        <input type="text" id="search-bookmarks" class="search-input" placeholder="Search bookmarks...">
+      </div>
+      <div id="bookmarks-list" class="card-list"></div>
+    </main>
+
+    <main id="content-captured" class="tab-content hidden">
+      <div class="sp-capture-bar" role="group" aria-label="Screenshot capture modes">
+        <button type="button" class="sp-cap-btn" data-sp-capture="region" title="Drag to capture a selected area">✂️ Area</button>
+        <button type="button" class="sp-cap-btn" data-sp-capture="visible" title="Capture the visible screen">📷 Screen</button>
+        <button type="button" class="sp-cap-btn" data-sp-capture="scrollable" title="Capture just the content area within the page that is scrollable (e.g. chat space)">📜 Scrollable</button>
+        <button type="button" class="sp-cap-btn" data-sp-capture="full" title="Capture the full scrollable page as currently loaded">📄 Full Page</button>
+        <button type="button" class="sp-cap-btn" data-sp-capture="force_full" title="Auto-scroll to load lazy content and capture the full page">⚡ Force Full</button>
+      </div>
+      <div class="toolbar-row">
+        <select id="captured-scope" class="select-input" aria-label="Screenshots scope">
+          <option value="all" selected>All Sites</option>
+          <option value="current_url">Current Page</option>
+          <option value="current_domain">Current Site</option>
+        </select>
+        <input type="text" id="search-captured" class="search-input" placeholder="Search shots...">
+      </div>
+      <div id="captured-list" class="card-list"></div>
+    </main>
+
+    <main id="content-recorded" class="tab-content hidden">
+      <div class="sp-record-bar">
+        <button type="button" id="btn-sp-record-tab" class="btn-primary sp-record-btn">🎥 Record Current Tab</button>
+        <span id="sp-rec-status" class="sp-rec-status"></span>
+      </div>
+      <div class="toolbar-row">
+        <select id="recorded-scope" class="select-input" aria-label="Recordings scope">
+          <option value="all" selected>All Sites</option>
+          <option value="current_url">Current Page</option>
+          <option value="current_domain">Current Site</option>
+        </select>
+        <input type="text" id="search-recorded" class="search-input" placeholder="Search recordings...">
+      </div>
+      <div id="recorded-list" class="card-list"></div>
+    </main>
+
+    <main id="content-settings" class="tab-content hidden">
+      <section class="settings-card">
+        <h3>📦 Import &amp; Export</h3>
+        <div class="btn-grid-2">
+          <button id="btn-export-json" class="btn-secondary">Export JSON</button>
+          <button id="btn-export-md" class="btn-secondary">Export Markdown</button>
+          <button id="btn-export-txt" class="btn-secondary">Export Text</button>
+          <button id="btn-export-xml" class="btn-secondary">Export XML</button>
+        </div>
+        <div class="divider"></div>
+        <div class="import-row">
+          <input type="file" id="file-import" class="file-input" accept=".json,.md,.txt,.xml">
+          <button id="btn-import" class="btn-primary">Import</button>
+        </div>
+      </section>
+
+      <section class="settings-card">
+        <h3>🗄️ Storage &amp; Quotas</h3>
+        <label class="checkbox-row">
+          <input type="checkbox" id="toggle-storage-quota">
+          <span>Enforce storage quotas for notes, screenshots, banners, and recordings</span>
+        </label>
+        <p class="info-text">Turn this off to allow saving even when quota checks would normally block new items.</p>
+      </section>
+    </main>
+
+    <!-- Note Editor Overlay -->
+    <div id="editor" class="hidden">
+      <div class="editor-header">
+        <button id="btn-close-editor" class="btn-ghost">← Back</button>
+        <button id="btn-save-note" class="btn-primary">Save Note</button>
+      </div>
+      <input type="text" id="note-title" placeholder="Note title...">
+      <textarea id="note-content" placeholder="Write your note here..."></textarea>
+
+      <div class="ai-tools">
+        <span class="tools-label">✨ AI</span>
+        <button data-action="clear">Clear</button>
+        <button data-action="concise">Concise</button>
+        <button data-action="simple">Simple</button>
+        <button data-action="verbose">Verbose</button>
+        <button data-action="review">Flashcards</button>
+        <button data-action="quiz">Quiz</button>
+      </div>
+
+      <div class="ai-suggestion-box hidden" id="ai-suggestion">
+        <div class="suggestion-header"><strong>AI Suggestion</strong></div>
+        <div id="suggestion-text" class="suggestion-body"></div>
+        <div class="suggestion-actions">
+          <button id="btn-accept-suggestion" class="btn-primary">Accept</button>
+          <button id="btn-dismiss-suggestion" class="btn-ghost">Dismiss</button>
+        </div>
+      </div>
+
+      <div class="sharing-tools">
+        <button type="button" id="btn-copy" class="sp-icon-action" title="Copy note to clipboard" aria-label="Copy note to clipboard">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+        </button>
+        <button type="button" id="btn-paste-note" class="sp-icon-action" title="Paste from clipboard into note" aria-label="Paste from clipboard into note">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="utils/storage.js"></script>
+  <script src="utils/ai.js"></script>
+  <script src="modules/localDb.js"></script>
+  <script src="utils/export-import.js"></script>
+  <script src="utils/gif-encoder.js"></script>
+  <script src="utils/video-converter.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

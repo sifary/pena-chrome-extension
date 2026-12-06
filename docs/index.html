@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pena — Highlighter, Notes &amp; Web Capture (v1.0.2)</title>
+  <link rel="icon" type="image/png" href="./icons/icon-48.png" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070a15;
+      --surface: rgba(15, 23, 42, 0.84);
+      --border: rgba(255, 255, 255, 0.13);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      color: var(--text);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(245, 146, 39, 0.22), transparent 36%),
+        radial-gradient(circle at 52% 6%, rgba(221, 66, 143, 0.18), transparent 40%),
+        radial-gradient(circle at 90% 84%, rgba(99, 102, 241, 0.26), transparent 44%),
+        radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
+      line-height: 1.6;
+      padding-bottom: 64px;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+    .nav {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 18px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; }
+    .brand img { width: 32px; height: 32px; border-radius: 9px; }
+    .ver-pill {
+      font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      background: rgba(99, 102, 241, 0.2); border: 1px solid rgba(129, 140, 248, 0.45); color: #c7d2fe;
+    }
+    .nav-links { display: flex; align-items: center; gap: 18px; font-size: 13.5px; font-weight: 600; color: #cbd5e1; flex-wrap: wrap; }
+    .nav-links a:hover { color: #ffffff; }
+
+    .hero { padding: 52px 0 36px; text-align: center; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px;
+      border-radius: 999px; background: var(--surface); border: 1px solid var(--border);
+      font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+      color: #fde68a; margin-bottom: 16px;
+    }
+    h1 {
+      font-size: clamp(2rem, 4.2vw, 3.1rem); font-weight: 800; letter-spacing: -0.03em;
+      line-height: 1.1; margin-bottom: 14px;
+    }
+    .grad {
+      background: linear-gradient(90deg, #fbbf24 0%, #fb7185 42%, #e879f9 72%, #818cf8 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .hero p { max-width: 720px; margin: 0 auto 26px; font-size: 16px; color: var(--muted); }
+    .cta-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 12px;
+      font-size: 14px; font-weight: 700; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); transition: transform 140ms ease, border-color 140ms ease;
+    }
+    .btn:hover { transform: translateY(-1px); border-color: rgba(255, 255, 255, 0.35); }
+    .btn-primary {
+      background: linear-gradient(135deg, #4f46e5, #6366f1); border-color: rgba(129, 140, 248, 0.65);
+      box-shadow: 0 10px 28px rgba(79, 70, 229, 0.38);
+    }
+
+    .section { margin-top: 44px; }
+    .section h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
+    .section-sub { color: var(--muted); font-size: 14px; margin-bottom: 18px; }
+
+    .cards-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 20px; backdrop-filter: blur(12px);
+    }
+    .card h3 { font-size: 15.5px; font-weight: 700; margin-bottom: 6px; }
+    .card p { font-size: 13.5px; color: #cbd5e1; }
+    .card code {
+      background: rgba(255, 255, 255, 0.12); padding: 1px 6px; border-radius: 5px;
+      font-size: 12.5px; color: #fde68a;
+    }
+
+    .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+    .shot-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
+    }
+    .shot-card img { width: 100%; height: auto; display: block; }
+    .shot-cap { padding: 12px 14px; font-size: 13px; color: #cbd5e1; border-top: 1px solid var(--border); }
+
+    .trust-box {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(99, 102, 241, 0.14));
+      border: 1px solid rgba(52, 211, 153, 0.35); border-radius: 18px; padding: 22px;
+    }
+    .trust-box h2 { margin-bottom: 10px; }
+    .trust-box ul { margin: 10px 0 0 20px; color: #e2e8f0; font-size: 13.8px; }
+    .trust-box li { margin-bottom: 6px; }
+
+    footer {
+      margin-top: 52px; padding-top: 20px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      flex-wrap: wrap; font-size: 13px; color: var(--muted);
+    }
+    footer a:hover { color: #ffffff; text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="nav">
+      <div class="brand">
+        <img src="./icons/icon-48.png" alt="Pena Logo" width="32" height="32" />
+        <span>Pena</span>
+        <span class="ver-pill">v1.0.2 · 100% Local</span>
+      </div>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="#features">Features</a>
+        <a href="./walkthrough.html">Live Walkthrough</a>
+        <a href="#setup-privacy">Setup &amp; Safe Browsing</a>
+        <a href="./privacy-policy.html">Privacy Policy</a>
+        <a href="https://github.com/sifary/pena-chrome-extension" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div class="eyebrow">Welcome to Pena · Manifest V3 Chrome Extension</div>
+      <h1>Annotate, Capture &amp; <span class="grad">Organize Any Webpage</span></h1>
+      <p>
+        Multi-layer web highlights &amp; Blur/Solid redaction, translucent stacked Sticky Notes,
+        5-mode Screenshot Editing Studio, local WEBM/MP4/GIF tab capture, Unicode Text Formatting,
+        Whole-Page Light/Dark Themes, and a Global Meeting Finder — completely local on your device.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="./walkthrough.html">🚀 Launch Live Interactive Walkthrough</a>
+        <a class="btn" href="./privacy-policy.html">🛡️ Read Privacy Policy</a>
+        <a class="btn" href="https://github.com/sifary/pena-chrome-extension" target="_blank" rel="noopener">💻 View Source on GitHub</a>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <h2>Core Capabilities</h2>
+      <p class="section-sub">Open the Live Interactive Walkthrough above with Pena installed to test every feature directly on real web controls.</p>
+      <div class="cards-grid">
+        <article class="card">
+          <h3>🖍️ Multi-Layer Highlights &amp; Blur Censor</h3>
+          <p>Highlight across 11 colors and separate pages into <strong>Layers</strong>. Mask sensitive text with <strong>Blur</strong>, <strong>Solid</strong>, or adaptive <strong>Match BG</strong>, plus <strong>Lock Blurs</strong> for safe screenshots.</p>
+        </article>
+        <article class="card">
+          <h3>📌 Stacked Sticky Notes &amp; Side Panel</h3>
+          <p>Pin compact Sticky Notes to the page or inside independent scrollable panes with hover-peek, and manage everything—plus <strong>Bookmarks</strong>—in the dark-glass Side Panel with full JSON/MD/TXT/XML backup.</p>
+        </article>
+        <article class="card">
+          <h3>📸 Screenshot Studio &amp; WEBM/MP4/GIF</h3>
+          <p>Capture Area, Screen, Scrollable Area, Full Page, or lazy-scroll Force Full Page. Annotate with live <code>°</code>/<code>px</code> sliders for <strong>Highlight</strong> and <strong>Redact</strong> (Pixelate, Blur, Solid), or record active tabs.</p>
+        </article>
+        <article class="card">
+          <h3>✒️ Unicode Text Formatter Anywhere</h3>
+          <p>Right-click inside textboxes, inputs, or rich composers (LinkedIn, Gmail, X) to convert selected text to 𝗕𝗼𝗹𝗱, 𝘐𝘵𝘢𝘭𝘪𝘤, 𝐒𝐞𝐫𝐢𝐟, 𝙲𝚘𝚍𝚎, or insert symbols.</p>
+        </article>
+        <article class="card">
+          <h3>🌍 World Clock &amp; Meeting Timeline</h3>
+          <p>Drag to reorder timezones, hover between rows for <code>(+)</code> quick insert, toggle <strong>12h/24h</strong>, explore the live Solar Day/Night map, and copy invite timestamps.</p>
+        </article>
+        <article class="card">
+          <h3>🎨 Adaptive Floating UI &amp; Page Themes</h3>
+          <p>Choose from 4 selection popup bars, 4 animated floating corner menus with per-site side switching, and an independent OKLCH Whole-Page Light/Dark Theme Engine.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Visual Overview</h2>
+      <p class="section-sub">Live extension UI captures showcasing Pena's dark-glass workspace.</p>
+      <div class="gallery">
+        <div class="shot-card">
+          <img src="./assets/screenshot-1-banner-highlights-sticky.png" alt="Multi-layer highlights, blur redaction and sticky notes" />
+          <div class="shot-cap">Multi-Layer Workspaces, Blur Redaction &amp; Unified Side Panel</div>
+        </div>
+        <div class="shot-card">
+          <img src="./assets/screenshot-3-screenshot-studio.png" alt="Dark-glass Screenshot Editing Studio and 5-mode Web Capture" />
+          <div class="shot-cap">Dark-Glass Screenshot Editing Studio &amp; Multi-Mode Web Capture</div>
+        </div>
+        <div class="shot-card">
+          <img src="./assets/screenshot-4-worldclock-planner.png" alt="Global Meeting Finder and Live Solar Map" />
+          <div class="shot-cap">760px Popup Global Meeting Finder &amp; Solar Day/Night Map</div>
+        </div>
+        <div class="shot-card">
+          <img src="./assets/screenshot-5-style-studio-walkthrough.png" alt="Adaptive Floating UI, Popup Bar styles and Page Themes" />
+          <div class="shot-cap">Adaptive Floating UI, Selection Popup Bars &amp; Page Theme Engine</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section trust-box" id="setup-privacy">
+      <h2>🔒 100% Local Architecture &amp; Chrome Enhanced Safe Browsing Note</h2>
+      <p>
+        New Chrome Web Store users with <strong>Enhanced Safe Browsing</strong> enabled sometimes see Chrome's standard
+        <em>“Proceed with caution: this extension is not trusted by Enhanced Safe Browsing”</em> prompt when installing extensions from newer publisher accounts.
+      </p>
+      <ul>
+        <li><strong>Why Chrome shows it:</strong> Enhanced Safe Browsing automatically requires a few months of clean publisher account history on the Chrome Web Store before marking a developer account as established — even for compliant open-source extensions.</li>
+        <li><strong>Strict Manifest V3 Security:</strong> Pena bundles every script locally with strict CSP (<code>script-src 'self'; object-src 'self';</code>), zero remote code or <code>eval()</code>, zero telemetry/analytics, zero dynamic Main-World script injection, and anti-fingerprinting dynamic asset URLs.</li>
+        <li><strong>100% Local Data:</strong> Your highlights, notes, bookmarks, screenshots, and tab recordings stay inside your own browser storage and IndexedDB, with full local JSON/MD/TXT/XML export anytime.</li>
+      </ul>
+    </section>
+
+    <footer>
+      <span>&copy; 2026 Pena Productivity · Open Source MV3 Chrome Extension</span>
+      <span>
+        <a href="./walkthrough.html">Walkthrough</a> &middot;
+        <a href="./privacy-policy.html">Privacy Policy</a> &middot;
+        <a href="https://github.com/sifary/pena-chrome-extension" target="_blank" rel="noopener">GitHub Repo</a>
+      </span>
+    </footer>
+  </div>
+</body>
+</html>

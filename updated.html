@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pena Upgraded — Customize Your Highlighter &amp; Floating Button</title>
+  <link rel="stylesheet" href="pages/studio.css" />
+</head>
+<body data-page-mode="updated">
+  <div class="top-utility">
+    <div class="brand-lockup">
+      <img src="icons/icon-48.png" class="brand-logo-img" alt="Pena logo" width="26" height="26" />
+      <span>Pena</span>
+      <span id="studio-version" class="version-pill">v1.0.2</span>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" id="btn-open-walkthrough-studio" class="util-btn">📖 Live Walkthrough</button>
+      <button type="button" id="btn-theme" class="util-btn">
+        <span id="theme-label">Dark Theme</span>
+      </button>
+    </div>
+  </div>
+
+  <main class="page-shell">
+    <div class="trust-strip" role="note">
+      <span><strong>100% Local &amp; Private:</strong> Your highlights, notes, captures, and recordings stay on your device — zero tracking, zero external servers, strict MV3 sandbox.</span>
+      <div class="trust-pills">
+        <span class="trust-pill">100% Local Storage</span>
+        <span class="trust-pill">Strict MV3 CSP</span>
+        <span class="trust-pill">Zero Remote Code</span>
+      </div>
+    </div>
+    <!-- Upgrade Hero Banner (visible when data-page-mode="updated") -->
+    <section class="update-hero" aria-label="Pena v2 Upgrade">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <div class="hero-badge">
+            <span class="pulse-dot"></span>
+            <span>Just Updated · 10-Second Setup</span>
+          </div>
+          <h1 class="hero-title">
+            Pena's <span class="hero-title-accent">Popup Bar &amp; Floating Menu</span> Just Got a Major Upgrade
+          </h1>
+          <p class="hero-subtitle">
+            Pick your favorite text-selection bar and corner action menu below. Your choices sync live across every open tab.
+          </p>
+        </div>
+
+        <div class="setup-steps" aria-label="Quick setup checklist">
+          <div id="step-1" class="setup-step">
+            <span class="step-circle">1</span>
+            <span>Pick a Popup Bar or Button style</span>
+          </div>
+          <div id="step-2" class="setup-step">
+            <span class="step-circle">2</span>
+            <span>Try it live in the sandbox</span>
+          </div>
+          <div id="step-3" class="setup-step">
+            <span class="step-circle">3</span>
+            <span>Save &amp; apply across all tabs</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Playground Clean Header (visible when data-page-mode="playground") -->
+    <header class="studio-header">
+      <div>
+        <h1>Pena Style Studio</h1>
+        <p>Customize your Highlighter Popup Bar and Floating Corner Menu with live cross-tab sync.</p>
+      </div>
+    </header>
+
+    <!-- 3-Tab Switcher -->
+    <div id="studio-tabs" class="studio-tabs" role="tablist" aria-label="Studio sections">
+      <button type="button" class="studio-tab-btn is-active" role="tab" aria-selected="true" data-tab="popup-bar">Popup Bar Style</button>
+      <button type="button" class="studio-tab-btn" role="tab" aria-selected="false" data-tab="floating-button">Floating Button Style</button>
+      <button type="button" class="studio-tab-btn" role="tab" aria-selected="false" data-tab="quick-guide">Pena Quick Guide</button>
+    </div>
+
+    <!-- TAB 1: Popup Bar Style -->
+    <section class="studio-tab-panel is-active" data-tab-panel="popup-bar">
+      <div class="workspace-grid">
+        <div class="panel-card">
+          <h2 class="panel-heading">Choose Popup Bar Manifestation</h2>
+          <p class="panel-sub">Select a style (or press keys 1–4), test it on the article, then save.</p>
+
+          <div id="popup-style-cards" class="style-cards" role="radiogroup" aria-label="Popup Bar Style">
+            <button type="button" class="style-card is-selected" role="radio" aria-checked="true" data-mode="pill">
+              <div>
+                <div class="style-card-title">Morphing Pill <span class="style-badge">Default</span></div>
+                <div class="style-card-desc">Compact floating glass pill that expands inline for notes.</div>
+              </div>
+            </button>
+            <button type="button" class="style-card" role="radio" aria-checked="false" data-mode="radial">
+              <div>
+                <div class="style-card-title">Radial Wheel</div>
+                <div class="style-card-desc">6 color orbs orbiting a live preview hub with action dock.</div>
+              </div>
+            </button>
+            <button type="button" class="style-card" role="radio" aria-checked="false" data-mode="rail">
+              <div>
+                <div class="style-card-title">Margin Rail</div>
+                <div class="style-card-desc">Vertical rail anchored cleanly along the reading margin.</div>
+              </div>
+            </button>
+            <button type="button" class="style-card" role="radio" aria-checked="false" data-mode="stamp">
+              <div>
+                <div class="style-card-title">Quick-Stamp</div>
+                <div class="style-card-desc">Highlights immediately on release with 3.8s Undo toast.</div>
+              </div>
+            </button>
+          </div>
+
+          <div id="stamp-picker-inline" class="stamp-picker-box" style="display: none;">
+            <div class="stamp-picker-label">Default Stamp Color</div>
+            <div id="stamp-dots-wrap" class="stamp-dots-wrap"></div>
+          </div>
+
+          <div class="btn-row" style="margin-bottom: 10px;">
+            <button type="button" id="btn-auto-demo" class="btn-secondary">Auto-Demo Selection</button>
+            <button type="button" id="btn-reset-highlights" class="btn-secondary">Reset Sandbox</button>
+          </div>
+          <div class="btn-row">
+            <button type="button" id="btn-save-popup" class="btn-primary">Save &amp; Apply Morphing Pill</button>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="sandbox-topbar">
+            <span id="sandbox-mode-label" class="sandbox-pill">Morphing Pill Active</span>
+            <div style="display:inline-flex;align-items:center;gap:8px;">
+              <button type="button" id="btn-toggle-censor-lock" class="lock-toggle-btn" aria-pressed="false" title="Lock blurred/masked text so hover does not reveal it before taking a screenshot">🔓 Lock Blurs</button>
+              <span id="active-hl-counter" class="panel-sub" style="margin:0;">1 highlight</span>
+            </div>
+          </div>
+          <article id="try-article" class="try-article">
+            <h3>Select any text below to test your popup bar</h3>
+            <p>
+              Great reading tools should feel as <strong>effortless as gliding a real marker across warm paper</strong>—never getting in your way with clunky boxes or lost selections.
+            </p>
+            <p>
+              Select a sample secret like <code>API_KEY_DEMO_9482</code> and click the <strong>Censor / Blur</strong> eye-off button to test <strong>Blur</strong>, <strong>Solid</strong>, and <strong>Match BG</strong> redaction—plus toggle <strong>Lock Blurs</strong> above before taking screenshots!
+            </p>
+            <p>
+              Reading without capturing a thought is like listening to great music without saving your favorite song. Click any existing highlight to recolor it, attach a quick note, convert it to a Sticky Note, copy the quote, or remove it in one tap.
+            </p>
+          </article>
+          <div id="studio-sticky-stage" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Floating Button Style -->
+    <section class="studio-tab-panel" data-tab-panel="floating-button">
+      <div class="workspace-grid">
+        <div class="panel-card">
+          <h2 class="panel-heading">Choose Floating Corner Menu</h2>
+          <p class="panel-sub">Pick a pattern, motion feel, corner, and trigger mode.</p>
+
+          <div id="fab-style-cards" class="style-cards" role="radiogroup" aria-label="Floating Button Style">
+            <button type="button" class="style-card is-selected" role="radio" aria-checked="true" data-fab-style="morph-card">
+              <div>
+                <div class="style-card-title">Morphing Card <span class="style-badge">Default</span></div>
+                <div class="style-card-desc">FAB expands into a clean action card with shortcuts.</div>
+              </div>
+            </button>
+            <button type="button" class="style-card" role="radio" aria-checked="false" data-fab-style="speed-dial">
+              <div>
+                <div class="style-card-title">Speed Dial Stack</div>
+                <div class="style-card-desc">Staggered vertical orbs with crisp pill labels.</div>
+              </div>
+            </button>
+            <button type="button" class="style-card" role="radio" aria-checked="false" data-fab-style="radial-arc">
+              <div>
+                <div class="style-card-title">Radial Quarter-Arc</div>
+                <div class="style-card-desc">6 orbs fanned along a compact corner quarter-arc.</div>
+              </div>
+            </button>
+            <button type="button" class="style-card" role="radio" aria-checked="false" data-fab-style="expanding-pill">
+              <div>
+                <div class="style-card-title">Expanding Pill</div>
+                <div class="style-card-desc">Labeled corner pill that lifts into an action sheet.</div>
+              </div>
+            </button>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Animation Feel</span>
+            <div class="segmented" data-control="feel">
+              <button type="button" class="seg-btn active" data-val="spring">Spring</button>
+              <button type="button" class="seg-btn" data-val="snappy">Snappy</button>
+              <button type="button" class="seg-btn" data-val="calm">Calm</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Screen Corner</span>
+            <div class="segmented" data-control="corner">
+              <button type="button" class="seg-btn active" data-val="bottom-right">Bottom Right</button>
+              <button type="button" class="seg-btn" data-val="bottom-left">Bottom Left</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Open Trigger</span>
+            <div class="segmented" data-control="triggerMode">
+              <button type="button" class="seg-btn active" data-val="click">Click</button>
+              <button type="button" class="seg-btn" data-val="hover">Hover</button>
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="fab-hide-on-scroll" />
+            <span>Hide button while scrolling down</span>
+          </label>
+
+          <div class="btn-row" style="margin-bottom: 10px;">
+            <button type="button" id="btn-replay-fab" class="btn-secondary">Replay Animation</button>
+            <button type="button" id="btn-toggle-site-theme" class="btn-secondary">Dark Preview</button>
+          </div>
+          <div class="btn-row">
+            <button type="button" id="btn-save-floating" class="btn-primary">Save &amp; Apply Morphing Card</button>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="sandbox-topbar">
+            <span id="fab-preview-style-label" class="sandbox-pill">Morphing Card · bottom-right</span>
+            <span class="panel-sub" style="margin:0;">Live Shadow DOM Preview</span>
+          </div>
+          <div id="fab-sandbox-viewport" class="fab-sandbox-viewport">
+            <div class="fab-mock-page">
+              <div class="fab-mock-line w-70"></div>
+              <div class="fab-mock-line w-90"></div>
+              <div class="fab-mock-line w-55"></div>
+              <div class="fab-mock-line w-90" style="margin-top:20px;"></div>
+              <div class="fab-mock-line w-70"></div>
+            </div>
+            <div id="fab-hidden-banner" class="fab-hidden-banner" style="display:none;">
+              <span>Floating Corner Menu hidden for this preview site</span>
+              <button type="button" id="btn-restore-fab-preview" class="btn-secondary">Restore Preview</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Pena Quick Guide -->
+    <section class="studio-tab-panel" data-tab-panel="quick-guide">
+      <div class="guide-grid">
+        <article class="guide-card">
+          <h3>🖍️ Highlight, Blur Redact &amp; Layers</h3>
+          <p>Select any text on a webpage to highlight it in 6 curated v2 colors (or 11 Top Banner shades), or redact sensitive text with <strong>Blur</strong>, <strong>Solid</strong>, or <strong>Match BG</strong>.</p>
+          <ul>
+            <li>Organize annotations into switchable <strong>Layers</strong> per page.</li>
+            <li>Toggle <strong>Lock Blurs</strong> in the Popup before capturing screenshots so hovering never leaks secrets.</li>
+          </ul>
+        </article>
+        <article class="guide-card">
+          <h3>📌 Stacked Sticky Notes &amp; Side Panel</h3>
+          <p>Pin compact, translucent hover-peek Sticky Notes to the page or inside any scrollable panel, and convert between highlight notes and Sticky Notes in one click.</p>
+          <ul>
+            <li>Search, filter, rename, or jump back to notes and bookmarks inside the dark-glass <strong>Side Panel</strong>.</li>
+            <li>Export or restore full-workspace local snapshots to <strong>JSON, Markdown, TXT, or XML</strong> anytime.</li>
+          </ul>
+        </article>
+        <article class="guide-card">
+          <h3>📸 5-Mode Capture, Studio &amp; Video Export</h3>
+          <p>Capture <strong>Area</strong>, <strong>Screen</strong>, <strong>Scrollable Area</strong>, <strong>Full Page</strong>, or lazy-scroll <strong>Force Full Page</strong> (<code>Ctrl+Shift+S</code>), or record the active tab locally.</p>
+          <ul>
+            <li>Annotate in the dark-glass <strong>Screenshot Editing Studio</strong> using live `°`/`px` sliders for Highlighter and Redact (<strong>Pixelate · Blur · Solid</strong> × <strong>Rectangle · Ruler · Handsfree</strong>), arrows, boxes, circles, and callouts.</li>
+            <li>Export tab recordings locally as <strong>WEBM</strong>, <strong>MP4</strong>, or <strong>GIF</strong>, or open the dedicated fullscreen Video Player tab.</li>
+          </ul>
+        </article>
+        <article class="guide-card">
+          <h3>✒️ Unicode Text Formatter &amp; Bookmarks</h3>
+          <p>Format plain text into 𝗕𝗼𝗹𝗱, 𝘐𝘵𝘢𝘭𝘪𝘤, 𝐒𝐞𝐫𝐢𝐟, or 𝙲𝚘𝚍𝚎 inside inputs, textareas, and rich composers like LinkedIn, Gmail, and social posts.</p>
+          <ul>
+            <li><strong>Right-click</strong> selected text → <em>Pena Text Formatter</em> (or use <code>Ctrl+B</code>, <code>Ctrl+I</code>, <code>Ctrl+Shift+C</code>, <code>Ctrl+Shift+U</code>, <code>Ctrl+Shift+L</code>).</li>
+            <li>Organize saved pages into custom <strong>Bookmark Collections</strong> synced seamlessly with the Side Panel.</li>
+          </ul>
+        </article>
+        <article class="guide-card">
+          <h3>🌍 World Clock &amp; Global Meeting Finder</h3>
+          <p>Open the <strong>Clock</strong> tab in the Popup (expands smoothly to 760px) or launch the standalone planner from the Side Panel.</p>
+          <ul>
+            <li>Drag to reorder timezones, hover between rows to insert cities with <code>(+)</code>, toggle <strong>12h / 24h</strong>, scrub the live Solar Day/Night map, and copy invite timestamps.</li>
+          </ul>
+        </article>
+        <article class="guide-card">
+          <h3>🛡️ Adaptive UI, Page Themes &amp; 100% Local Privacy</h3>
+          <p>Switch Selection Popup Bar and Floating Corner Menu patterns, flip sites independently with the Whole-Page Light/Dark Theme Engine, and stay 100% local on your device with zero tracking.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <div id="page-toast" class="page-toast" role="status" aria-live="polite"></div>
+
+  <script src="shared/v2-constants.js"></script>
+  <script src="shared/floating-config.js"></script>
+  <script src="shared/floating-menu-styles.js"></script>
+  <script src="shared/floating-menu-renderer.js"></script>
+  <script src="shared/highlighter-overlay.js"></script>
+  <script src="pages/studio.js" defer></script>
+</body>
+</html>

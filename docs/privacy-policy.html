@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — Pena — Highlighter, Notes &amp; Web Capture</title>
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --surface-alt: #f1f5f9;
+        --text: #0f172a;
+        --muted: #475569;
+        --border: #e2e8f0;
+        --accent: #4f46e5;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b0e17;
+          --surface: #131724;
+          --surface-alt: #1b2234;
+          --text: #f4f4f6;
+          --muted: #9aa3b8;
+          --border: rgba(255, 255, 255, 0.12);
+          --accent: #818cf8;
+        }
+      }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+        line-height: 1.65;
+        background: var(--bg);
+        color: var(--text);
+        max-width: 840px;
+        margin: 0 auto;
+        padding: 32px 20px 64px;
+      }
+      h1 {
+        font-size: 28px;
+        border-bottom: 2px solid var(--border);
+        padding-bottom: 12px;
+        margin-bottom: 8px;
+      }
+      .meta {
+        color: var(--muted);
+        font-size: 14px;
+        margin-bottom: 24px;
+      }
+      h2 {
+        font-size: 19px;
+        margin-top: 30px;
+        margin-bottom: 10px;
+      }
+      h3 {
+        font-size: 15.5px;
+        margin-top: 18px;
+        margin-bottom: 8px;
+      }
+      .section {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        padding: 18px 20px;
+        border-radius: 12px;
+        margin-bottom: 20px;
+      }
+      ul {
+        padding-left: 20px;
+      }
+      li {
+        margin-bottom: 8px;
+      }
+      code {
+        background: var(--surface-alt);
+        border: 1px solid var(--border);
+        padding: 1px 6px;
+        border-radius: 5px;
+        font-size: 0.9em;
+      }
+      a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Privacy Policy</h1>
+    <p class="meta">Pena — Highlighter, Notes &amp; Web Capture (v1.0.2) &middot; Last updated: December 5, 2026</p>
+
+    <div class="section">
+      <p>
+        <strong>Pena — Highlighter, Notes &amp; Web Capture</strong> (the "Extension") is
+        a local-first web productivity suite for highlighting and redacting text, pinning
+        rich sticky notes, organizing bookmarks, capturing and annotating screenshots,
+        recording active browser tabs (with local WebM/MP4/GIF export), switching page
+        Light/Dark themes, formatting Unicode text, and planning across timezones.
+        We value your privacy and built Pena so your annotations and captures remain on
+        your own device.
+      </p>
+    </div>
+
+    <h2>1. Data Collection and Usage</h2>
+    <p>
+      We do <strong>not</strong> sell, trade, rent, or transfer your personal data
+      to third parties. The Extension contains <strong>no</strong> analytics, advertising
+      SDKs, telemetry trackers, or proprietary backend servers.
+    </p>
+
+    <h3>Data Stored Locally on Your Device</h3>
+    <ul>
+      <li>
+        <strong>Highlights, Redactions, Layers, Sticky Notes &amp; Bookmarks:</strong>
+        Text highlights, blur/solid redactions, layer names, sticky note contents and
+        scroll-pinning anchors, page URLs, and bookmark collections are stored locally
+        on your device in Chrome's local extension storage and IndexedDB.
+      </li>
+      <li>
+        <strong>Screenshots &amp; Tab Recordings:</strong>
+        Captured screenshots, annotated images, recorded video clips, and converted
+        MP4/GIF files are processed and stored strictly locally in your browser. They
+        are never uploaded to any external server.
+      </li>
+      <li>
+        <strong>World Clock &amp; Timezone Lists:</strong>
+        Your selected cities, timezone order, 12h/24h display preference, and copy
+        format selection are stored locally in your browser.
+      </li>
+    </ul>
+
+    <h3>Lightweight Preferences Synced via Chrome Sync</h3>
+    <ul>
+      <li>
+        <strong>UI &amp; Per-Site Preferences:</strong>
+        Extension settings such as your chosen selection toolbar style, Floating Corner
+        button style/side/hidden-sites list, Whole-Page Light/Dark theme overrides,
+        Screenshot-Safe censor lock, and keyboard shortcut preferences are stored in
+        <code>chrome.storage.sync</code> so they persist across your signed-in Chrome
+        browsers via Google's built-in Chrome Sync infrastructure.
+      </li>
+    </ul>
+
+    <h3>Website Content Access (<code>&lt;all_urls&gt;</code>)</h3>
+    <p>
+      Because Pena works on websites you choose to annotate, theme, or capture, the
+      Extension requests content script and host access across standard web pages
+      (<code>http://*/*</code> and <code>https://*/*</code>). Webpage content is accessed
+      strictly locally on your device to render your highlights, sticky notes, Light/Dark
+      themes, and user-initiated screenshots or recordings. Your browsing history and
+      webpage content are never transmitted to any developer-operated server.
+    </p>
+
+    <h2>2. Permissions</h2>
+    <p>The Extension requests only the permissions required for its features:</p>
+    <ul>
+      <li>
+        <strong><code>storage</code>:</strong> Saves annotations, captures, and
+        settings locally on your device and syncs lightweight UI preferences via Chrome Sync.
+      </li>
+      <li>
+        <strong><code>tabs</code> &amp; <code>activeTab</code>:</strong> Identifies the
+        active page URL for per-page notes, highlights, and layers, syncs edits from the
+        Side Panel to matching open tabs, and opens saved bookmarks, walkthrough, or
+        fullscreen video player tabs.
+      </li>
+      <li>
+        <strong><code>contextMenus</code>:</strong> Adds right-click actions for text
+        highlighting and Unicode text formatting inside editable inputs.
+      </li>
+      <li>
+        <strong><code>clipboardWrite</code>:</strong> Copies formatted text, highlight
+        quotes, timezone schedules, or annotated screenshots to your clipboard only when
+        you click Copy.
+      </li>
+      <li>
+        <strong><code>sidePanel</code>:</strong> Displays the Pena workspace alongside
+        your active webpage.
+      </li>
+      <li>
+        <strong><code>tabCapture</code> &amp; <code>offscreen</code>:</strong> Captures
+        the active browser tab stream strictly upon your explicit action to record a
+        tab video clip without leaving the tab.
+      </li>
+      <li>
+        <strong><code>http://*/*</code> &amp; <code>https://*/*</code> host permissions:</strong> Enables
+        user-initiated full-page and region screenshots, highlighting, sticky notes, and theming on standard web pages you choose.
+      </li>
+    </ul>
+
+    <h2>3. Security Architecture &amp; Chrome Enhanced Safe Browsing</h2>
+    <p>
+      Pena is engineered to minimize browser privileges and protect user security:
+    </p>
+    <ul>
+      <li>
+        <strong>Strict Manifest V3 Content Security Policy:</strong> Extension pages
+        enforce <code>script-src 'self'; object-src 'self';</code> with zero remote code execution,
+        zero inline scripts, zero <code>eval()</code>, and zero external analytics or CDN scripts.
+      </li>
+      <li>
+        <strong>Isolated Execution &amp; Anti-Fingerprinting:</strong> Content scripts run
+        exclusively inside Chrome's isolated world without injecting dynamic Main-World scripts,
+        and web-accessible branding assets use dynamic per-session URLs (<code>use_dynamic_url: true</code>).
+      </li>
+      <li>
+        <strong>Chrome Enhanced Safe Browsing Notice:</strong> When installing newly published
+        extensions from a newer Chrome Web Store developer account, Chrome users with Enhanced Safe
+        Browsing enabled may see Google's standard caution notice until publisher account tenure
+        matures. That prompt reflects publisher account age rather than telemetry or remote code—all
+        Pena processing remains 100% local on your device.
+      </li>
+    </ul>
+
+    <h2>4. Third-Party Services</h2>
+    <p>
+      Pena operates as a standalone client-side extension and does not connect to
+      third-party cloud storage services (such as Google Drive or OneDrive) or external
+      APIs. Only lightweight extension preferences use Chrome's built-in Sync storage
+      under <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a>.
+    </p>
+
+    <h2>5. Data Retention, Export &amp; Deletion</h2>
+    <p>
+      All locally stored data remains on your device until you delete it or uninstall
+      the Extension. You retain complete control over your data:
+    </p>
+    <ul>
+      <li>
+        <strong>Export &amp; Backup:</strong> Export your highlights, notes, sticky
+        notes, and bookmarks as local JSON, Markdown, Text, or XML files from the Pena
+        Popup or Side Panel Settings at any time.
+      </li>
+      <li>
+        <strong>Delete Individual Items or Layers:</strong> Delete specific highlights,
+        layers (which automatically purges all highlights and notes in that layer),
+        sticky notes, bookmarks, screenshots, or recordings at any time.
+      </li>
+      <li>
+        <strong>Complete Removal:</strong> Uninstalling the Extension or clearing
+        extension site data in Chrome removes all local browser data.
+      </li>
+    </ul>
+
+    <h2>6. Changes to This Policy</h2>
+    <p>
+      If our data practices change in a future release, we will update this Privacy
+      Policy and revise the "Last updated" date at the top of this page.
+    </p>
+
+    <h2>7. Contact Us</h2>
+    <p>
+      If you have questions or privacy requests regarding Pena, please contact
+      <strong>Pena Productivity</strong> at
+      <a href="mailto:faaiz@outlook.my">faaiz@outlook.my</a>.
+    </p>
+  </body>
+</html>

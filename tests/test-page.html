@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pena Extension Test Suite Page</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 32px 20px 80px;
+      line-height: 1.65;
+      color: #1e293b;
+      background: #f8fafc;
+    }
+    header {
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    section {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    h1, h2 {
+      color: #0f172a;
+      margin-top: 0;
+    }
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    input[type="text"], textarea, [contenteditable="true"] {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 14px;
+      font-family: inherit;
+      background: #ffffff;
+    }
+    [contenteditable="true"] {
+      min-height: 60px;
+    }
+    .capture-target {
+      padding: 16px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #eff6ff, #f0fdf4);
+      border: 1px dashed #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="page-heading">Pena Feature Validation Fixture</h1>
+    <p>Self-contained test page for automated Playwright validation of Pena v1.0.2.</p>
+  </header>
+
+  <main>
+  <section id="sec-highlighting">
+    <h2>1. Text Highlighting &amp; Color Selection</h2>
+    <p id="p-highlight-1">
+      Select this exact Alpha Bravo Charlie phrase to test toolbar color-on-click highlighting.
+    </p>
+    <p id="p-highlight-2">
+      Select this exact Delta Echo Foxtrot phrase to test floating selection palette or radial menu highlighting.
+    </p>
+    <p id="p-highlight-3">
+      Select this exact Golf Hotel India phrase to verify persistence across reloads and sidepanel deduplication.
+    </p>
+  </section>
+
+  <section id="sec-formatter">
+    <h2>2. Unicode Text Formatter Targets</h2>
+    <div class="field-group">
+      <label for="test-input">Input Field</label>
+      <input id="test-input" type="text" value="Format this input text" />
+
+      <label for="test-textarea">Textarea Field</label>
+      <textarea id="test-textarea" rows="3">Format this textarea text</textarea>
+
+      <label for="test-contenteditable">ContentEditable Field</label>
+      <div id="test-contenteditable" contenteditable="true">Format this editable text</div>
+
+      <label for="test-quill-editor">Rich Composer (LinkedIn / Quill style)</label>
+      <div id="test-quill-editor" class="ql-editor" contenteditable="true" role="textbox"><p>Launch Pena on LinkedIn today</p></div>
+    </div>
+  </section>
+
+  <section id="sec-bookmarks">
+    <h2>3. Bookmarks &amp; Collections</h2>
+    <p>
+      Useful reference link:
+      <a id="test-bookmark-link" href="https://example.com/pena-docs" target="_blank" rel="noopener">Pena Documentation Reference</a>
+    </p>
+  </section>
+
+  <section id="sec-capture">
+    <h2>4. Screenshot Studio &amp; Annotation Target</h2>
+    <div id="capture-target" class="capture-target">
+      <strong>Sensitive Demo Block:</strong> Account #9876-5432-1098 — Test Region for Redact, Arrow, and Highlight Ruler.
+    </div>
+  </section>
+  </main>
+</body>
+</html>

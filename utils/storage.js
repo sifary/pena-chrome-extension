@@ -59,23 +59,59 @@ const Storage = {
       notesMap[url] = [];
     }
 
-    const existingIndex = notesMap[url].findIndex(n => n.id === note.id);
+    const existingIndex = note && note.id
+      ? notesMap[url].findIndex(n => n.id === note.id)
+      : -1;
     if (existingIndex > -1) {
       // Update
-      notesMap[url][existingIndex] = { ...notesMap[url][existingIndex], ...note, updatedAt: Date.now() };
+      notesMap[url][existingIndex] = {
+        ...notesMap[url][existingIndex],
+        ...note,
+        id: notesMap[url][existingIndex].id,
+        updatedAt: Date.now()
+      };
     } else {
-      // Create
+      // Create (ensure falsy/null note.id never overwrites generated UUID)
+      const generatedId = (note && typeof note.id === 'string' && note.id.trim())
+        ? note.id.trim()
+        : crypto.randomUUID();
       notesMap[url].push({
-        id: crypto.randomUUID(),
-        title: note.title || 'Untitled Note',
-        content: note.content || '',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        ...note
+        ...note,
+        id: generatedId,
+        title: note?.title || 'Untitled Note',
+        content: note?.content || '',
+        createdAt: note?.createdAt || Date.now(),
+        updatedAt: Date.now()
       });
     }
 
     await this.safeSet({ notes_map: notesMap });
+  },
+
+  async getPageSummaryNote(url) {
+    if (!url) return null;
+    const notes = await this.getNotes(url);
+    return notes.find((n) => n && n.isPageSummary) || null;
+  },
+
+  async savePageSummaryNote(url, content) {
+    if (!url) return null;
+    const trimmed = String(content || '').trim();
+    const existing = await this.getPageSummaryNote(url);
+    if (!trimmed) {
+      if (existing) await this.deleteNote(url, existing.id);
+      return null;
+    }
+    const payload = {
+      id: existing ? existing.id : `summary_${crypto.randomUUID()}`,
+      title: 'Page Summary',
+      content: trimmed,
+      isPageSummary: true,
+      createdAt: existing?.createdAt || Date.now(),
+      updatedAt: Date.now()
+    };
+    await this.saveNote(url, payload);
+    return payload;
   },
 
   async deleteNote(url, noteId) {

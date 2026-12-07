@@ -68,7 +68,8 @@
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
     if (themeBtn) {
-      themeBtn.textContent = theme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode';
+      const icon = theme === 'dark' ? (window.PenaV2?.UI_ICONS?.sun || '') : (window.PenaV2?.UI_ICONS?.moon || '');
+      themeBtn.innerHTML = `${icon}<span>${theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>`;
     }
   }
   applyTheme(state.theme);
@@ -129,6 +130,15 @@
         }
       }
     });
+
+    if (checked === total && total > 0 && window.PenaV2) {
+      window.PenaV2.recordCapability?.('walkthrough-complete');
+      window.PenaV2.reward?.({
+        type: 'walkthrough-complete',
+        title: 'Pena Constellation Complete',
+        body: 'All 8 stations illuminated. Every Pena tool family is verified and ready.'
+      });
+    }
   }
 
   checkboxes.forEach((cb) => {
@@ -239,57 +249,58 @@
   const toggleAnimBtn = document.getElementById('btn-toggle-anim');
   if (recCanvas && recCanvas.getContext) {
     const ctx = recCanvas.getContext('2d');
-    let animRunning = true;
+    const prefersReduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let animRunning = !prefersReduced;
     let startTs = performance.now();
     let elapsedPaused = 0;
+
+    function renderCanvasAt(t) {
+      ctx.fillStyle = '#0b0e17';
+      ctx.fillRect(0, 0, recCanvas.width, recCanvas.height);
+      ctx.strokeStyle = 'rgba(129, 140, 248, 0.12)';
+      ctx.lineWidth = 1;
+      for (let x = 20; x < recCanvas.width; x += 28) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, recCanvas.height);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.strokeStyle = '#6366f1';
+      ctx.lineWidth = 3;
+      for (let x = 0; x <= recCanvas.width; x += 4) {
+        const y = 50 + Math.sin(x * 0.045 + t * 3.2) * 24;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      const orbX = 24 + ((t * 68) % (recCanvas.width - 48));
+      const orbY = 50 + Math.sin(orbX * 0.045 + t * 3.2) * 24;
+      ctx.beginPath();
+      ctx.fillStyle = '#34d399';
+      ctx.arc(orbX, orbY, 7, 0, Math.PI * 2);
+      ctx.fill();
+      if (recClock) {
+        const mins = String(Math.floor(t / 60)).padStart(2, '0');
+        const secs = String(Math.floor(t % 60)).padStart(2, '0');
+        const tenths = Math.floor((t * 10) % 10);
+        recClock.textContent = `${mins}:${secs}.${tenths}`;
+      }
+    }
 
     function drawFrame(now) {
       if (animRunning) {
         const elapsedMs = now - startTs + elapsedPaused;
-        const t = elapsedMs / 1000;
-
-        ctx.fillStyle = '#0b0e17';
-        ctx.fillRect(0, 0, recCanvas.width, recCanvas.height);
-
-        // Subtle grid
-        ctx.strokeStyle = 'rgba(129, 140, 248, 0.12)';
-        ctx.lineWidth = 1;
-        for (let x = 20; x < recCanvas.width; x += 28) {
-          ctx.beginPath();
-          ctx.moveTo(x, 0);
-          ctx.lineTo(x, recCanvas.height);
-          ctx.stroke();
-        }
-
-        // Smooth wave
-        ctx.beginPath();
-        ctx.strokeStyle = '#6366f1';
-        ctx.lineWidth = 3;
-        for (let x = 0; x <= recCanvas.width; x += 4) {
-          const y = 50 + Math.sin(x * 0.045 + t * 3.2) * 24;
-          if (x === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-
-        // Moving orb
-        const orbX = 24 + ((t * 68) % (recCanvas.width - 48));
-        const orbY = 50 + Math.sin(orbX * 0.045 + t * 3.2) * 24;
-        ctx.beginPath();
-        ctx.fillStyle = '#34d399';
-        ctx.arc(orbX, orbY, 7, 0, Math.PI * 2);
-        ctx.fill();
-
-        if (recClock) {
-          const mins = String(Math.floor(t / 60)).padStart(2, '0');
-          const secs = String(Math.floor(t % 60)).padStart(2, '0');
-          const tenths = Math.floor((t * 10) % 10);
-          recClock.textContent = `${mins}:${secs}.${tenths}`;
-        }
+        renderCanvasAt(elapsedMs / 1000);
+        requestAnimationFrame(drawFrame);
       }
-      requestAnimationFrame(drawFrame);
     }
-    requestAnimationFrame(drawFrame);
+    renderCanvasAt(0);
+    if (animRunning) {
+      requestAnimationFrame(drawFrame);
+    } else if (toggleAnimBtn) {
+      toggleAnimBtn.textContent = 'Resume Motion';
+    }
 
     if (toggleAnimBtn) {
       toggleAnimBtn.addEventListener('click', () => {
@@ -301,6 +312,7 @@
           startTs = performance.now();
           animRunning = true;
           toggleAnimBtn.textContent = 'Pause Motion';
+          requestAnimationFrame(drawFrame);
         }
       });
     }
@@ -351,7 +363,7 @@
         s8: '8. Redesigned Banner, Header Settings & Privacy'
       };
 
-      let md = `# Pena v1.0.2 Walkthrough QA Report\nDate: ${new Date().toLocaleString()}\n\n`;
+      let md = `# Pena v1.1.0 Walkthrough QA Report\nDate: ${new Date().toLocaleString()}\n\n`;
       Object.keys(stationNames).forEach((st) => {
         const verdict = state.verdicts[st] ? state.verdicts[st].toUpperCase() : 'UNRATED';
         const note = state.notes[st] ? state.notes[st].trim() : 'None';
@@ -373,11 +385,23 @@
     });
   }
 
-  // Reset All Progress
+  // Reset All Progress (non-blocking inline two-step confirm)
   const resetAllBtn = document.getElementById('btn-reset-all');
   if (resetAllBtn) {
+    let resetArmedUntil = 0;
     resetAllBtn.addEventListener('click', () => {
-      if (!confirm('Reset all walkthrough checkmarks, verdicts, and QA notes?')) return;
+      const now = Date.now();
+      if (now > resetArmedUntil) {
+        resetArmedUntil = now + 4500;
+        const orig = resetAllBtn.textContent;
+        resetAllBtn.textContent = 'Click again to confirm reset';
+        setTimeout(() => {
+          if (Date.now() > resetArmedUntil) resetAllBtn.textContent = orig;
+        }, 4600);
+        return;
+      }
+      resetArmedUntil = 0;
+      resetAllBtn.textContent = 'Reset Progress';
       state = { theme: state.theme, steps: {}, notes: {}, verdicts: {} };
       saveState();
       document.querySelectorAll('.qa-note-input').forEach((i) => { i.value = ''; });

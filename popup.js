@@ -257,6 +257,20 @@ async function setupActions() {
     }
   });
 
+  document.getElementById('openReaderViewBtn')?.addEventListener('click', async () => {
+    const tab = await getActiveTab();
+    if (!tab?.id || !tab.url?.startsWith('http')) {
+      showStatus('Open an article webpage first for Reader View.', true);
+      return;
+    }
+    await chrome.runtime.sendMessage({
+      type: 'OPEN_READER_VIEW',
+      tabId: tab.id,
+      url: tab.url
+    }).catch(() => {});
+    window.close();
+  });
+
   document.getElementById('openGuideBtn').addEventListener('click', async () => {
     await chrome.runtime.sendMessage({
       type: 'OPEN_TAB',
@@ -321,7 +335,10 @@ async function setupActions() {
         const status = await chrome.runtime.sendMessage({ type: 'GET_TAB_RECORDING_STATUS' });
         const recording = Boolean(status && status.isRecording);
         recordTabBtn.dataset.recording = String(recording);
-        recordTabBtn.textContent = recording ? '⏹ Stop Tab Recording' : '🎥 Record Current Tab';
+        const icon = recording
+          ? (PenaV2?.UI_ICONS?.stop || '')
+          : (PenaV2?.UI_ICONS?.record || '');
+        recordTabBtn.innerHTML = `${icon}<span>${recording ? 'Stop Tab Recording' : 'Record Current Tab'}</span>`;
         recordTabBtn.style.background = recording ? '#e11d48' : '';
         recordTabBtn.style.color = recording ? '#ffffff' : '';
       } catch (_) {}
@@ -437,6 +454,26 @@ async function setupBackup() {
         const s = payload?.summary || {};
         const total = (s.notes || 0) + (s.highlights || 0) + (s.stickyNotes || 0) + (s.bookmarks || 0) + (s.screenshots || 0);
         showStatus(`Exported workspace JSON (${total} item${total === 1 ? '' : 's'} + settings)`);
+        document.getElementById('popup-backup-reminder')?.classList.add('hidden');
+        if (typeof PenaV2 !== 'undefined') {
+          PenaV2.recordCapability?.('workspace-secured');
+          if (total >= 2) PenaV2.recordCapability?.('full-workspace-backup');
+          PenaV2.reward?.({
+            type: 'workspace-secured',
+            compact: true,
+            repeatTitle: 'Backup ready',
+            secondaryLabel: 'Backup settings',
+            onSecondary: async () => {
+              const tab = await getActiveTab();
+              if (chrome.storage?.session) {
+                chrome.storage.session.set({ penaPendingSidepanelTab: 'settings' }).catch(() => {});
+              }
+              if (tab?.windowId && chrome.sidePanel?.open) {
+                chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
+              }
+            }
+          });
+        }
         return;
       }
       if (typeof LocalDb === 'undefined') return;
@@ -470,6 +507,10 @@ async function setupBackup() {
             await renderDisabledHighlighterSites();
             await renderDisabledFabSites();
             showStatus(res.message || 'Imported workspace data!');
+            if (typeof PenaV2 !== 'undefined') {
+              PenaV2.recordCapability?.('workspace-restored');
+              PenaV2.reward?.({ type: 'workspace-restored', compact: true });
+            }
           } else {
             showStatus(res?.message || 'Import failed', true);
           }
@@ -710,4 +751,118 @@ document.addEventListener('DOMContentLoaded', async () => {
   await setupBackup();
   await initV2StyleControls();
   await initStandalonePageThemePanel();
+  await initColorMeaningsEditor();
+  await initRewardPreferences();
+  await initPopupBanners();
 });
+
+async function initColorMeaningsEditor() {
+  const grid = document.getElementById('popupColorMeaningsGrid');
+  const saveBtn = document.getElementById('saveColorMeaningsBtn');
+  if (!grid || typeof PenaV2 === 'undefined' || !PenaV2.V2_COLORS) return;
+  const meanings = PenaV2.getColorMeanings ? await PenaV2.getColorMeanings() : { ...(PenaV2.DEFAULT_COLOR_MEANINGS || {}) };
+  grid.innerHTML = PenaV2.V2_COLORS.map((c) => `
+    <label class="meaning-item" title="${c.label}">
+      <span class="meaning-dot" style="background:${c.swatch};"></span>
+      <input type="text" data-color-key="${c.key}" value="${String(meanings[c.key] || c.label).replace(/"/g, '&quot;')}" maxlength="28" aria-label="${c.label} meaning">
+    </label>
+  `).join('');
+  saveBtn?.addEventListener('click', async () => {
+    const next = {};
+    grid.querySelectorAll('input[data-color-key]').forEach((inp) => {
+      next[inp.dataset.colorKey] = inp.value;
+    });
+    if (PenaV2.saveColorMeanings) {
+      await PenaV2.saveColorMeanings(next);
+      showStatus('Color meanings updated');
+    }
+  });
+}
+
+async function initRewardPreferences() {
+  if (typeof PenaV2 === 'undefined' || !PenaV2.getRewardSettings) return;
+  const modeSel = document.getElementById('rewardModeSelect');
+  const mileCb = document.getElementById('rewardMilestonesCb');
+  const partCb = document.getElementById('rewardParticlesCb');
+  const sndCb = document.getElementById('rewardSoundsCb');
+  if (!modeSel || !mileCb || !partCb || !sndCb) return;
+
+  const settings = await PenaV2.getRewardSettings();
+  modeSel.value = settings.rewardMode || 'balanced';
+  mileCb.checked = settings.milestoneCards !== false;
+  partCb.checked = settings.particles !== false;
+  sndCb.checked = settings.sounds === true;
+
+  const persist = async () => {
+    await PenaV2.saveRewardSettings({
+      rewardMode: modeSel.value,
+      milestoneCards: mileCb.checked,
+      particles: partCb.checked,
+      sounds: sndCb.checked
+    });
+    showStatus('Motion preferences updated');
+  };
+  modeSel.addEventListener('change', persist);
+  mileCb.addEventListener('change', persist);
+  partCb.addEventListener('change', persist);
+  sndCb.addEventListener('change', persist);
+}
+
+async function initPopupBanners() {
+  // 1. Periodic Backup Reminder Banner
+  const backupBanner = document.getElementById('popup-backup-reminder');
+  const backupText = document.getElementById('popup-backup-reminder-text');
+  const backupNowBtn = document.getElementById('popup-backup-now-btn');
+  const backupSnoozeBtn = document.getElementById('popup-backup-snooze-btn');
+  if (backupBanner && typeof ExportImport !== 'undefined' && typeof ExportImport.getBackupReminderStatus === 'function') {
+    const status = await ExportImport.getBackupReminderStatus().catch(() => null);
+    if (status?.shouldShow) {
+      const daysText = status.daysSinceBackup === null ? 'no backup yet' : `${status.daysSinceBackup}d ago`;
+      backupText.textContent = `${status.unsavedChanges} unsaved changes (${daysText})`;
+      backupBanner.classList.remove('hidden');
+      backupNowBtn?.addEventListener('click', async () => {
+        document.getElementById('localDbExportBtn')?.click();
+      });
+      backupSnoozeBtn?.addEventListener('click', async () => {
+        await ExportImport.snoozeBackupReminder?.(7);
+        backupBanner.classList.add('hidden');
+        showStatus('Backup reminder snoozed for 7 days');
+      });
+    }
+  }
+
+  // 2. Daily Recap quick badge (shows only when >= 3 non-censored highlights exist)
+  const recapBanner = document.getElementById('popup-recap-banner');
+  const recapText = document.getElementById('popup-recap-text');
+  const recapOpenBtn = document.getElementById('popup-recap-open-btn');
+  if (recapBanner) {
+    try {
+      const syncRes = await chrome.storage.sync.get({ exl_daily_recap_enabled: true });
+      if (syncRes.exl_daily_recap_enabled !== false) {
+        const all = await chrome.storage.local.get(null);
+        let count = 0;
+        for (const [k, v] of Object.entries(all || {})) {
+          if (k.startsWith('exl_highlights_') && k !== 'exl_highlighter_storage_version' && v && typeof v === 'object') {
+            for (const hl of Object.values(v)) {
+              if (hl && hl.text && hl.intent !== 'censor') count++;
+            }
+          }
+        }
+        if (count >= 3) {
+          recapText.textContent = `Daily Recap: 3 of ${count} highlights ready to revisit`;
+          recapBanner.classList.remove('hidden');
+          recapOpenBtn?.addEventListener('click', async () => {
+            const tab = await getActiveTab();
+            if (chrome.storage?.session) {
+              chrome.storage.session.set({ penaPendingSidepanelTab: 'highlights', penaPendingSidepanelPayload: { scope: 'all' } }).catch(() => {});
+            }
+            if (tab?.windowId && chrome.sidePanel?.open) {
+              await chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
+              window.close();
+            }
+          });
+        }
+      }
+    } catch (_) {}
+  }
+}

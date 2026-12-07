@@ -504,7 +504,7 @@
         </div>
         <div class="studio-sticky-card" style="background:${STICKY_BG[colorKey] || STICKY_BG.amber};">
           <div class="studio-sticky-head">
-            <span>📌 Pinned Sticky Note</span>
+            <span style="display:inline-flex;align-items:center;gap:5px;">${PenaV2.UI_ICONS?.pin || ''}<span>Pinned Sticky Note</span></span>
             <span style="font-size:10px;opacity:0.75;">From Highlight</span>
           </div>
           ${text ? `<div class="studio-sticky-quote">“${String(text).slice(0, 80).replace(/</g, '&lt;')}”</div>` : ''}
@@ -530,6 +530,9 @@
       });
 
       stickyStage.appendChild(wrap);
+      if (typeof PenaV2 !== 'undefined' && typeof PenaV2.reward === 'function') {
+        PenaV2.reward({ type: 'note-unfold', targetEl: wrap, color: STICKY_BG[colorKey] || STICKY_BG.amber });
+      }
       showToast('Converted note to Sticky Note preview');
       markStepDone(step2);
     }
@@ -552,7 +555,9 @@
         document.documentElement.setAttribute('data-hl-censor-lock', String(nextLocked));
         btnToggleCensorLock.classList.toggle('is-locked', nextLocked);
         btnToggleCensorLock.setAttribute('aria-pressed', String(nextLocked));
-        btnToggleCensorLock.textContent = nextLocked ? '🔒 Blurs Locked' : '🔓 Lock Blurs';
+        btnToggleCensorLock.innerHTML = nextLocked
+          ? `${PenaV2.UI_ICONS?.lock || ''}<span>Blurs Locked</span>`
+          : `${PenaV2.UI_ICONS?.unlock || ''}<span>Lock Blurs</span>`;
         showToast(nextLocked ? 'Blurs locked (hover-peek disabled for screenshots)' : 'Blurs unlocked (hover to peek)');
       });
     }
@@ -788,11 +793,12 @@
 
     function buildSandboxFabUtils() {
       const isLeft = fabState.corner === 'bottom-left';
+      const uIcons = PenaV2.FLOATING_ICONS?.PENA_UTIL_ICONS || {};
       return [
-        { id: 'pin-banner', label: 'Pin Banner', icon: '📌', active: fabState.pinBannerActive },
-        { id: 'toggle-site-hl', label: 'Disable HL', icon: '🚫', active: fabState.disableHlActive },
-        { id: 'switch-side', label: isLeft ? 'Move Right' : 'Move Left', icon: '⇄', active: false },
-        { id: 'disable-fab-site', label: 'Hide Here', icon: '🙈', active: false }
+        { id: 'pin-banner', label: 'Pin Banner', icon: uIcons.pin || '', active: fabState.pinBannerActive },
+        { id: 'toggle-site-hl', label: 'Disable HL', icon: uIcons.ban || '', active: fabState.disableHlActive },
+        { id: 'switch-side', label: isLeft ? 'Move Right' : 'Move Left', icon: uIcons.swap || '', active: false },
+        { id: 'disable-fab-site', label: 'Hide Here', icon: uIcons.eyeOff || '', active: false }
       ];
     }
 

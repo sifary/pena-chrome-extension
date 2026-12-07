@@ -27,6 +27,16 @@ function main() {
   copyFile('walkthrough.js', path.join(DOCS_DIR, 'walkthrough.js'));
   copyFile('privacy-policy.html', path.join(DOCS_DIR, 'privacy-policy.html'));
 
+  const sharedFiles = [
+    'shared/v2-constants.js',
+    'shared/reward-styles.js',
+    'shared/reward-catalogue.js',
+    'shared/reward-controller.js'
+  ];
+  for (const rel of sharedFiles) {
+    copyFile(rel, path.join(DOCS_DIR, rel));
+  }
+
   copyFile('icons/icon-48.png', path.join(DOCS_ICONS, 'icon-48.png'));
   copyFile('icons/icon-128.png', path.join(DOCS_ICONS, 'icon-128.png'));
 

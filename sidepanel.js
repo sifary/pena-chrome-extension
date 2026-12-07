@@ -94,16 +94,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  // Real-time refresh when captures/highlights/notes change in storage
+  // Real-time refresh when captures/highlights/notes/settings change in storage
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local') return;
     const keys = Object.keys(changes || {});
+    if (area === 'sync') {
+      if (keys.includes('exl_color_meanings') || keys.includes('exl_daily_recap_enabled')) {
+        if (document.getElementById('tab-highlights')?.classList.contains('active')) {
+          renderHighlights();
+        }
+      }
+      return;
+    }
+    if (area !== 'local') return;
+    if (keys.includes('notes_map')) {
+      if (document.getElementById('tab-current')?.classList.contains('active')) {
+        renderCurrentPageNotes();
+      }
+      if (document.getElementById('tab-highlights')?.classList.contains('active')) {
+        loadPageSummaryIntoHighlights();
+      }
+    }
     if (keys.some(k => k.startsWith('exl_screenshots_v1_'))) {
+      updateTabMediaCounts();
       if (document.getElementById('tab-captured')?.classList.contains('active')) {
         renderCaptured();
       }
     }
     if (keys.some(k => k.startsWith('exl_recordings_'))) {
+      updateTabMediaCounts();
       if (document.getElementById('tab-recorded')?.classList.contains('active')) {
         renderRecorded();
       }
@@ -119,6 +137,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     }
   });
+
+  initV11SidepanelEnhancements();
 
   // Handle initial ?tab= query parameter (used by fallback popup window) or pending session tab
   const initialTab = new URLSearchParams(window.location.search).get('tab');
@@ -220,6 +240,11 @@ function setupTabs() {
     chrome.tabs.create({ url: 'https://sifary.github.io/pena-chrome-extension/walkthrough.html' }).catch(() => {});
   });
 
+  // Distraction-Free Reader View icon button in .sp-header-actions
+  document.getElementById('btn-open-reader')?.addEventListener('click', async () => {
+    await openReaderViewForCurrentOrSaved(currentTabUrl);
+  });
+
   document.getElementById('notes-scope')?.addEventListener('change', () => renderCurrentPageNotes());
   document.getElementById('search-current-notes')?.addEventListener('input', () => renderCurrentPageNotes());
   document.getElementById('sticky-scope')?.addEventListener('change', () => renderAllNotes(searchInput?.value || ''));
@@ -227,6 +252,11 @@ function setupTabs() {
   document.getElementById('highlights-scope')?.addEventListener('change', () => renderHighlights());
   document.getElementById('highlights-layer-filter')?.addEventListener('change', () => renderHighlights());
   document.getElementById('search-highlights')?.addEventListener('input', () => renderHighlights());
+  document.getElementById('hl-color-filter')?.addEventListener('change', () => renderHighlights());
+  document.getElementById('hl-tag-filter')?.addEventListener('change', () => renderHighlights());
+  document.getElementById('hl-date-filter')?.addEventListener('change', () => renderHighlights());
+  document.getElementById('hl-status-filter')?.addEventListener('change', () => renderHighlights());
+  document.getElementById('hl-sort-select')?.addEventListener('change', () => renderHighlights());
   document.getElementById('bookmarks-scope')?.addEventListener('change', () => renderBookmarks());
   document.getElementById('bookmarks-collection-filter')?.addEventListener('change', () => renderBookmarks());
   document.getElementById('search-bookmarks')?.addEventListener('input', () => renderBookmarks());
@@ -262,7 +292,10 @@ function setupTabs() {
         const recording = Boolean(status && status.isRecording);
         spRecordBtn.dataset.recording = String(recording);
         spRecordBtn.classList.toggle('is-recording', recording);
-        spRecordBtn.textContent = recording ? '⏹ Stop Tab Recording' : '🎥 Record Current Tab';
+        const recIcon = recording
+          ? (typeof PenaV2 !== 'undefined' && PenaV2.UI_ICONS?.stop ? PenaV2.UI_ICONS.stop : '')
+          : (typeof PenaV2 !== 'undefined' && PenaV2.UI_ICONS?.record ? PenaV2.UI_ICONS.record : '');
+        spRecordBtn.innerHTML = `${recIcon}<span>${recording ? 'Stop Tab Recording' : 'Record Current Tab'}</span>`;
         if (spRecStatus) {
           spRecStatus.textContent = recording ? 'Recording active tab… click Stop to save.' : '';
         }
@@ -447,15 +480,36 @@ function setupEventListeners() {
     } catch (_) {}
   });
 
-  // Export Buttons (Full Pena Workspace JSON, MD, TXT, XML)
-  document.getElementById('btn-export-json').addEventListener('click', () => ExportImport.exportJSON());
-  document.getElementById('btn-export-md').addEventListener('click', () => ExportImport.exportMarkdown());
-  document.getElementById('btn-export-txt').addEventListener('click', () => ExportImport.exportText());
-  document.getElementById('btn-export-xml').addEventListener('click', () => ExportImport.exportXML());
+  // Export Buttons (Full Pena Workspace JSON, MD, CSV, Archival HTML, TXT, XML)
+  document.getElementById('btn-export-json')?.addEventListener('click', async () => {
+    const includePageVersions = document.getElementById('toggle-export-include-versions')?.checked !== false;
+    const payload = await ExportImport.exportJSON({ includePageVersions });
+    refreshBackupReminderBanner();
+    if (typeof PenaV2 !== 'undefined') {
+      PenaV2.recordCapability?.('workspace-secured');
+      const s = payload?.summary || {};
+      const total = (s.notes || 0) + (s.highlights || 0) + (s.stickyNotes || 0) + (s.bookmarks || 0) + (s.pageVersions || 0);
+      if (total >= 2) PenaV2.recordCapability?.('full-workspace-backup');
+      PenaV2.reward?.({
+        type: 'workspace-secured',
+        repeatTitle: 'Backup ready',
+        secondaryLabel: 'Backup settings',
+        onSecondary: () => focusTab('settings')
+      });
+      renderCapabilityCollections();
+    }
+  });
+  document.getElementById('btn-export-md')?.addEventListener('click', () => ExportImport.exportMarkdown());
+  document.getElementById('btn-export-csv')?.addEventListener('click', () => ExportImport.exportCSV());
+  document.getElementById('btn-export-archival-html')?.addEventListener('click', async () => {
+    await exportArchivalHtmlForCurrentPage();
+  });
+  document.getElementById('btn-export-txt')?.addEventListener('click', () => ExportImport.exportText());
+  document.getElementById('btn-export-xml')?.addEventListener('click', () => ExportImport.exportXML());
 
   // Import (refreshes all Side Panel views cleanly)
   const fileInput = document.getElementById('file-import');
-  document.getElementById('btn-import').addEventListener('click', () => {
+  document.getElementById('btn-import')?.addEventListener('click', () => {
     if (fileInput.files.length > 0) {
       ExportImport.handleImport(fileInput.files[0]).then((res) => {
         const ok = Boolean(res && (res === true || res.success));
@@ -466,7 +520,14 @@ function setupEventListeners() {
           renderBookmarks();
           renderCaptured();
           renderRecorded();
+          renderSettingsStorageReport();
+          refreshBackupReminderBanner();
           fileInput.value = '';
+          if (typeof PenaV2 !== 'undefined') {
+            PenaV2.recordCapability?.('workspace-restored');
+            PenaV2.reward?.({ type: 'workspace-restored' });
+            renderCapabilityCollections();
+          }
         }
       });
     } else {
@@ -984,13 +1045,24 @@ function focusTab(name, payload) {
   } else if (name === 'all') {
     renderAllNotes(searchInput?.value || '');
   } else if (name === 'highlights') {
-    renderHighlights();
+    if (payload?.scope) {
+      const scopeEl = document.getElementById('highlights-scope');
+      if (scopeEl) scopeEl.value = payload.scope;
+    }
+    renderHighlights().then(() => {
+      if (payload?.compareHighlightId) {
+        openDiffDrawerById(payload.compareHighlightId);
+      }
+    });
   } else if (name === 'bookmarks') {
     renderBookmarks();
   } else if (name === 'captured') {
     renderCaptured(payload || {});
   } else if (name === 'recorded') {
     renderRecorded(payload || {});
+  } else if (name === 'settings') {
+    renderSettingsStorageReport();
+    renderCapabilityCollections();
   }
 }
 
@@ -1045,6 +1117,61 @@ function syncLayerFilterSelect(selectEl, items, layerDir) {
   return distinct.has(prev) ? prev : 'all';
 }
 
+let spGroupByPage = false;
+let spSelectedHighlightIds = new Set();
+let spLastVisibleHighlights = [];
+let spAllHighlightsCache = [];
+let spRecapShuffleOffset = 0;
+let spActiveDiffContext = null;
+
+async function persistHighlightPatch(hl, patch) {
+  if (typeof LocalDb !== 'undefined' && typeof LocalDb.getHighlight === 'function' && typeof LocalDb.putHighlight === 'function') {
+    try {
+      const existing = await LocalDb.getHighlight(hl.id);
+      if (existing) {
+        const merged = { ...existing, ...patch, updatedAt: Date.now() };
+        if (patch.note === '') delete merged.note;
+        await LocalDb.putHighlight(merged);
+      } else {
+        const created = { ...hl, ...patch, pageUrl: hl.url, updatedAt: Date.now() };
+        if (patch.note === '') delete created.note;
+        await LocalDb.putHighlight(created);
+      }
+    } catch (_) {}
+  }
+
+  const targetKey = hl.storageKey || (hl.url ? `exl_highlights_v1_${hl.layerId || 'default'}_${hl.url}` : '');
+  if (targetKey) {
+    const res = await chrome.storage.local.get([targetKey]);
+    const cur = res[targetKey];
+    if (Array.isArray(cur)) {
+      const nextArr = cur.map((x) => {
+        if (x && x.id === hl.id) {
+          const copy = { ...x, ...patch, updatedAt: Date.now() };
+          if (patch.note === '') delete copy.note;
+          return copy;
+        }
+        return x;
+      });
+      await chrome.storage.local.set({ [targetKey]: nextArr });
+    } else if (cur && typeof cur === 'object') {
+      const nextObj = { ...cur };
+      let matched = false;
+      for (const [k, v] of Object.entries(nextObj)) {
+        if (k === hl.id || (v && v.id === hl.id)) {
+          const copy = { ...v, ...patch, updatedAt: Date.now() };
+          if (patch.note === '') delete copy.note;
+          nextObj[k] = copy;
+          matched = true;
+        }
+      }
+      if (matched) {
+        await chrome.storage.local.set({ [targetKey]: nextObj });
+      }
+    }
+  }
+}
+
 async function renderHighlights() {
   const listEl = document.getElementById('highlights-list');
   if (!listEl) return;
@@ -1053,8 +1180,31 @@ async function renderHighlights() {
 
   const scope = document.getElementById('highlights-scope')?.value || 'current_url';
   const query = (document.getElementById('search-highlights')?.value || '').toLowerCase().trim();
-  const byId = new Map();
+  const colorFilterEl = document.getElementById('hl-color-filter');
+  const tagFilterEl = document.getElementById('hl-tag-filter');
+  const dateFilter = document.getElementById('hl-date-filter')?.value || 'all';
+  const statusFilter = document.getElementById('hl-status-filter')?.value || 'all';
+  const sortBy = document.getElementById('hl-sort-select')?.value || 'recent';
 
+  const colorMeanings = (typeof PenaV2 !== 'undefined' && PenaV2.getColorMeanings)
+    ? await PenaV2.getColorMeanings()
+    : {};
+  if (seq !== highlightsRenderSeq) return;
+
+  // Sync Color / Meaning filter options
+  if (colorFilterEl && typeof PenaV2 !== 'undefined' && Array.isArray(PenaV2.V2_COLORS)) {
+    const prevColor = colorFilterEl.value || 'all';
+    colorFilterEl.innerHTML = '<option value="all">All Colors</option>' +
+      PenaV2.V2_COLORS.map((c) => {
+        const meaning = PenaV2.getColorMeaningLabel ? PenaV2.getColorMeaningLabel(c.key, colorMeanings) : c.label;
+        return `<option value="${c.key}">${escapeHtml(c.label)} — ${escapeHtml(meaning)}</option>`;
+      }).join('') +
+      '<option value="censor">Censored</option>';
+    colorFilterEl.value = Array.from(colorFilterEl.options).some((o) => o.value === prevColor) ? prevColor : 'all';
+  }
+  const activeColorFilter = colorFilterEl?.value || 'all';
+
+  const byId = new Map();
   let currentDomain = '';
   try { currentDomain = new URL(currentTabUrl).hostname; } catch { /* ignore */ }
 
@@ -1063,14 +1213,17 @@ async function renderHighlights() {
     const url = h.pageUrl || h.url || fallbackUrl || '';
     const text = h.text || h.selectedText || '';
     const id = h.id || fallbackId || `${url}::${text.slice(0, 64)}::${h.timestamp || h.createdAt || 0}`;
-    let domain = '';
-    try { domain = new URL(url).hostname; } catch { /* ignore */ }
-
-    if (scope === 'current_url' && url !== currentTabUrl) return;
-    if (scope === 'current_domain' && domain !== currentDomain) return;
+    let domain = h.domain || '';
+    if (!domain) {
+      try { domain = new URL(url).hostname; } catch { /* ignore */ }
+    }
+    const normDomain = String(domain || '').replace(/^www\./, '').toLowerCase();
 
     const colorIdNum = Number(h.colorId) || 4;
     const isCensor = h.intent === 'censor';
+    const colorKey = isCensor
+      ? 'censor'
+      : (typeof PenaV2 !== 'undefined' && PenaV2.normalizeColorIdToKey ? PenaV2.normalizeColorIdToKey(colorIdNum) : 'amber');
     const resolvedColor = isCensor
       ? '#64748b'
       : (typeof h.color === 'object'
@@ -1078,23 +1231,34 @@ async function renderHighlights() {
           : (h.color || HIGHLIGHT_COLOR_MAP[colorIdNum] || '#ffeea3'));
     const vibrantColor = isCensor ? '#475569' : (HIGHLIGHT_VIBRANT_MAP[colorIdNum] || '#f59e0b');
     const noteText = String(h.note || '').trim();
-
-    if (query && !text.toLowerCase().includes(query) && !url.toLowerCase().includes(query) && !noteText.toLowerCase().includes(query)) return;
-
+    const tags = Array.isArray(h.tags)
+      ? (typeof PenaV2 !== 'undefined' && PenaV2.normalizeTags ? PenaV2.normalizeTags(h.tags) : h.tags)
+      : [];
     const layerId = h.layerId || extractLayerIdFromStorageKey(storageKey, 'exl_highlights_') || '';
+    const anchorStatus = h.anchorStatus || 'live';
 
     if (!byId.has(id)) {
       byId.set(id, {
         id,
         text,
+        originalText: h.originalText || text,
+        liveText: h.liveText || text,
         url,
+        domain: normDomain,
+        pageTitle: h.pageTitle || normDomain || url,
         layerId,
         note: noteText,
+        tags,
         colorId: colorIdNum,
+        colorKey,
         intent: h.intent || 'highlight',
+        censorMode: h.censorMode || 'blur',
+        anchorStatus,
         color: resolvedColor,
         vibrantColor,
         createdAt: h.createdAt || h.timestamp || h.updatedAt || Date.now(),
+        lastRevisitedAt: h.lastRevisitedAt || h.updatedAt || h.timestamp || Date.now(),
+        lastReviewedAt: h.lastReviewedAt || null,
         storageKey: storageKey || ''
       });
     } else {
@@ -1102,6 +1266,11 @@ async function renderHighlights() {
       if (storageKey && !existing.storageKey) existing.storageKey = storageKey;
       if (layerId && !existing.layerId) existing.layerId = layerId;
       if (noteText && !existing.note) existing.note = noteText;
+      if (tags.length && !existing.tags.length) existing.tags = tags;
+      if (h.anchorStatus && existing.anchorStatus === 'live') existing.anchorStatus = h.anchorStatus;
+      if (h.liveText && h.liveText !== existing.text) existing.liveText = h.liveText;
+      if (h.pageTitle && existing.pageTitle === existing.domain) existing.pageTitle = h.pageTitle;
+      if (h.lastReviewedAt && !existing.lastReviewedAt) existing.lastReviewedAt = h.lastReviewedAt;
     }
   };
 
@@ -1113,8 +1282,21 @@ async function renderHighlights() {
     } catch { /* ignore */ }
   }
 
-  const allLocal = await chrome.storage.local.get(null);
+  const [allLocal, allVersions] = await Promise.all([
+    chrome.storage.local.get(null),
+    (typeof LocalDb !== 'undefined' && typeof LocalDb.getAllPageVersions === 'function')
+      ? LocalDb.getAllPageVersions().catch(() => [])
+      : Promise.resolve([])
+  ]);
   if (seq !== highlightsRenderSeq) return;
+
+  const versionsByUrl = new Map();
+  for (const v of (allVersions || [])) {
+    if (!v?.pageUrl) continue;
+    if (!versionsByUrl.has(v.pageUrl)) versionsByUrl.set(v.pageUrl, []);
+    versionsByUrl.get(v.pageUrl).push(v);
+  }
+
   Object.entries(allLocal || {}).forEach(([key, val]) => {
     if (key.startsWith('exl_highlights_') && key !== 'exl_highlighter_storage_version') {
       const urlMatch = key.match(/(https?:\/\/.+|file:\/\/.+|chrome-extension:\/\/.+)$/);
@@ -1130,48 +1312,122 @@ async function renderHighlights() {
   });
 
   if (seq !== highlightsRenderSeq) return;
+  const allHighlights = Array.from(byId.values());
+  spAllHighlightsCache = allHighlights;
+
+  // Page Summary Note (visible in Current Page scope) & Daily Recap (visible in All Sites scope)
+  await loadPageSummaryIntoHighlights(scope === 'current_url');
+  await renderDailyRecapCard(allHighlights, versionsByUrl, scope === 'all');
+
+  // Populate Tag filter from all known tags
+  if (tagFilterEl) {
+    const prevTag = tagFilterEl.value || 'all';
+    const distinctTags = Array.from(new Set(allHighlights.flatMap((h) => h.tags || []))).sort();
+    tagFilterEl.innerHTML = '<option value="all">All Tags</option>' +
+      distinctTags.map((t) => `<option value="${escapeHtml(t)}">#${escapeHtml(t)}</option>`).join('');
+    tagFilterEl.value = distinctTags.includes(prevTag) ? prevTag : 'all';
+  }
+  const activeTagFilter = tagFilterEl?.value || 'all';
+
+  const now = Date.now();
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const normCurrentDomain = String(currentDomain || '').replace(/^www\./, '').toLowerCase();
+
+  const scopedItems = allHighlights.filter((hl) => {
+    if (scope === 'current_url' && hl.url !== currentTabUrl) return false;
+    if (scope === 'current_domain' && hl.domain !== normCurrentDomain) return false;
+    if (activeColorFilter !== 'all' && hl.colorKey !== activeColorFilter) return false;
+    if (activeTagFilter !== 'all' && !(hl.tags || []).includes(activeTagFilter)) return false;
+    if (statusFilter === 'live' && hl.anchorStatus !== 'live' && hl.anchorStatus !== 'reanchored') return false;
+    if (statusFilter === 'changed' && hl.anchorStatus !== 'changed') return false;
+    if (statusFilter === 'orphaned' && hl.anchorStatus !== 'orphaned') return false;
+    if (dateFilter === 'today' && hl.createdAt < startOfToday.getTime()) return false;
+    if (dateFilter === '7d' && (now - hl.createdAt) > 7 * 86400000) return false;
+    if (dateFilter === '30d' && (now - hl.createdAt) > 30 * 86400000) return false;
+    if (query) {
+      const hay = `${hl.text} ${hl.originalText} ${hl.liveText} ${hl.note} ${(hl.tags || []).join(' ')} ${hl.pageTitle} ${hl.domain} ${hl.url}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  if (sortBy === 'oldest') {
+    scopedItems.sort((a, b) => a.createdAt - b.createdAt);
+  } else if (sortBy === 'revisited') {
+    scopedItems.sort((a, b) => (b.lastRevisitedAt || 0) - (a.lastRevisitedAt || 0));
+  } else {
+    scopedItems.sort((a, b) => b.createdAt - a.createdAt);
+  }
+
   const layerDir = extractLayerDirectory(allLocal);
-  const allScopedItems = Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
   const layerFilterEl = document.getElementById('highlights-layer-filter');
-  const activeLayerFilter = syncLayerFilterSelect(layerFilterEl, allScopedItems, layerDir);
+  const activeLayerFilter = syncLayerFilterSelect(layerFilterEl, scopedItems, layerDir);
   const showLayerBadges = Boolean(layerFilterEl && !layerFilterEl.classList.contains('hidden'));
   const items = activeLayerFilter === 'all'
-    ? allScopedItems
-    : allScopedItems.filter((hl) => hl.layerId === activeLayerFilter);
+    ? scopedItems
+    : scopedItems.filter((hl) => hl.layerId === activeLayerFilter);
 
+  spLastVisibleHighlights = items;
   listEl.innerHTML = '';
   if (!items.length) {
-    listEl.innerHTML = '<p style="color:#888; text-align:center;">No highlights found.</p>';
+    listEl.innerHTML = '<p style="color:#94a3b8; text-align:center; font-size:12.5px;">No highlights match these filters.</p>';
     return;
   }
 
-  items.forEach(hl => {
+  const renderCard = (hl) => {
     const card = document.createElement('div');
     card.className = 'note-item hl-card';
     card.dataset.highlightId = hl.id;
     if (hl.layerId) card.dataset.layerId = hl.layerId;
+    card.dataset.anchorStatus = hl.anchorStatus || 'live';
     card.style.borderLeft = `4px solid ${hl.vibrantColor}`;
     const layerName = showLayerBadges && hl.layerId
       ? (layerDir.get(hl.layerId)?.name || (hl.layerId === 'default' ? 'Layer 1' : hl.layerId))
       : '';
+    const meaningLabel = hl.intent === 'censor'
+      ? `Censor (${hl.censorMode})`
+      : (typeof PenaV2 !== 'undefined' && PenaV2.getColorMeaningLabel
+        ? PenaV2.getColorMeaningLabel(hl.colorId, colorMeanings)
+        : '');
+    const pageVers = versionsByUrl.get(hl.url) || [];
+    const hasSavedVersion = pageVers.length > 0;
+    const statusBadge = hl.anchorStatus === 'changed'
+      ? '<span class="sp-status-badge is-changed">Changed</span>'
+      : (hl.anchorStatus === 'orphaned' ? '<span class="sp-status-badge is-orphaned">Not on live page</span>' : '');
+    const tagsHtml = (hl.tags || []).length
+      ? `<div class="sp-tag-list">${hl.tags.map((t) => `<button type="button" class="sp-tag-chip" data-filter-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>`).join('')}</div>`
+      : '';
+
     card.innerHTML = `
-      <div class="hl-text-row">
-        <span class="hl-swatch-dot" style="background:${hl.vibrantColor};" title="${hl.intent === 'censor' ? 'Censored' : 'Highlight color'}"></span>
-        <p>"${escapeHtml(hl.text.slice(0, 220))}${hl.text.length > 220 ? '…' : ''}"</p>
-        ${layerName ? `<span class="layer-badge" title="Layer: ${escapeHtml(layerName)}">${escapeHtml(layerName)}</span>` : ''}
+      <div class="hl-text-row" style="align-items:flex-start;">
+        <input type="checkbox" class="hl-select-cb" ${spSelectedHighlightIds.has(hl.id) ? 'checked' : ''} aria-label="Select highlight" style="margin-top:3px;accent-color:#6366f1;cursor:pointer;">
+        <span class="hl-swatch-dot" style="background:${hl.vibrantColor};" title="${escapeHtml(meaningLabel)}"></span>
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-bottom:4px;">
+            ${meaningLabel ? `<span class="sp-meaning-pill">${escapeHtml(meaningLabel)}</span>` : ''}
+            ${layerName ? `<span class="layer-badge" title="Layer: ${escapeHtml(layerName)}">${escapeHtml(layerName)}</span>` : ''}
+            ${statusBadge}
+          </div>
+          <p>"${escapeHtml(hl.text.slice(0, 220))}${hl.text.length > 220 ? '…' : ''}"</p>
+        </div>
       </div>
-      ${hl.note ? `<div class="hl-note-box">📝 ${escapeHtml(hl.note)}</div>` : ''}
+      ${hl.note ? `<div class="hl-note-box">${escapeHtml(hl.note)}</div>` : ''}
+      ${tagsHtml}
       <div class="hl-note-editor hidden">
         <textarea class="hl-note-input" placeholder="Add or edit note for this highlight...">${escapeHtml(hl.note || '')}</textarea>
+        <input type="text" class="search-input hl-tags-input" style="margin-top:6px;" placeholder="Tags (comma or space separated, e.g. research, pricing)" value="${escapeHtml((hl.tags || []).map((t) => `#${t}`).join(' '))}">
         <div class="hl-note-editor-actions">
           <button type="button" class="sp-icon-action btn-hl-note-paste" title="Paste from clipboard" aria-label="Paste from clipboard">${SP_ICONS.paste}</button>
           <button type="button" class="btn-hl-note-cancel">Cancel</button>
-          <button type="button" class="btn-hl-note-save">Save Note</button>
+          <button type="button" class="btn-hl-note-save">Save</button>
         </div>
       </div>
-      <small class="hl-url" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:22px;">${escapeHtml(hl.url)}</small>
+      <small class="hl-url" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:5px;" title="${escapeHtml(hl.url)}">${escapeHtml(hl.pageTitle || hl.domain || hl.url)}</small>
       <div class="hl-card-actions">
-        <button type="button" class="sp-icon-action btn-hl-edit-note" title="${hl.note ? 'Edit highlight note' : 'Add highlight note'}" aria-label="${hl.note ? 'Edit highlight note' : 'Add highlight note'}">${SP_ICONS.edit}</button>
+        ${hl.anchorStatus === 'changed' ? `<button type="button" class="btn-hl-compare" title="Compare original vs live passage">Compare Changes</button>` : ''}
+        ${hasSavedVersion ? `<button type="button" class="btn-hl-saved-copy" title="Open offline saved copy in Reader View">Saved Copy</button>` : ''}
+        <button type="button" class="sp-icon-action btn-hl-edit-note" title="Edit note & tags" aria-label="Edit note and tags">${SP_ICONS.edit}</button>
         ${hl.note ? `<button type="button" class="sp-icon-action is-accent btn-hl-to-sticky" title="Create Sticky Note from this highlight note" aria-label="Create Sticky Note from this highlight note">${SP_ICONS.sticky}</button>` : ''}
         <button type="button" class="sp-icon-action btn-hl-copy" title="Copy highlight" aria-label="Copy highlight">${SP_ICONS.copy}</button>
         <button type="button" class="sp-icon-action btn-hl-open" title="Open page" aria-label="Open page">${SP_ICONS.open}</button>
@@ -1179,8 +1435,39 @@ async function renderHighlights() {
       </div>
     `;
 
+    card.querySelector('.hl-select-cb')?.addEventListener('change', (e) => {
+      if (e.target.checked) spSelectedHighlightIds.add(hl.id);
+      else spSelectedHighlightIds.delete(hl.id);
+    });
+
+    card.querySelectorAll('[data-filter-tag]').forEach((tagBtn) => {
+      tagBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (tagFilterEl) {
+          tagFilterEl.value = tagBtn.dataset.filterTag;
+          renderHighlights();
+        }
+      });
+    });
+
+    card.querySelector('.btn-hl-compare')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openDiffDrawer(hl, pageVers);
+    });
+
+    card.querySelector('.btn-hl-saved-copy')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const latestVer = [...pageVers].sort((a, b) => (b.versionNumber || 1) - (a.versionNumber || 1))[0];
+      chrome.runtime.sendMessage({
+        type: 'OPEN_READER_VIEW',
+        versionId: latestVer?.versionId,
+        url: hl.url
+      }).catch(() => {});
+    });
+
     const noteEditorEl = card.querySelector('.hl-note-editor');
     const noteInputEl = card.querySelector('.hl-note-input');
+    const tagsInputEl = card.querySelector('.hl-tags-input');
 
     card.querySelector('.btn-hl-note-paste')?.addEventListener('click', async () => {
       try {
@@ -1201,49 +1488,15 @@ async function renderHighlights() {
     });
     card.querySelector('.btn-hl-note-cancel').addEventListener('click', () => {
       noteInputEl.value = hl.note || '';
+      if (tagsInputEl) tagsInputEl.value = (hl.tags || []).map((t) => `#${t}`).join(' ');
       noteEditorEl.classList.add('hidden');
     });
     card.querySelector('.btn-hl-note-save').addEventListener('click', async () => {
       const nextNote = noteInputEl.value.trim();
-      if (typeof LocalDb !== 'undefined' && typeof LocalDb.getHighlight === 'function' && typeof LocalDb.putHighlight === 'function') {
-        try {
-          const existing = await LocalDb.getHighlight(hl.id);
-          if (existing) {
-            if (nextNote) existing.note = nextNote;
-            else delete existing.note;
-            existing.updatedAt = Date.now();
-            await LocalDb.putHighlight(existing);
-          }
-        } catch (_) {}
-      }
-      if (hl.storageKey) {
-        const res = await chrome.storage.local.get([hl.storageKey]);
-        const cur = res[hl.storageKey];
-        if (Array.isArray(cur)) {
-          const nextArr = cur.map((x) => {
-            if (x && x.id === hl.id) {
-              const copy = { ...x };
-              if (nextNote) copy.note = nextNote;
-              else delete copy.note;
-              return copy;
-            }
-            return x;
-          });
-          await chrome.storage.local.set({ [hl.storageKey]: nextArr });
-        } else if (cur && typeof cur === 'object') {
-          const nextObj = { ...cur };
-          for (const [k, v] of Object.entries(nextObj)) {
-            if (k === hl.id || (v && v.id === hl.id)) {
-              const copy = { ...v };
-              if (nextNote) copy.note = nextNote;
-              else delete copy.note;
-              nextObj[k] = copy;
-            }
-          }
-          await chrome.storage.local.set({ [hl.storageKey]: nextObj });
-        }
-      }
-      // Real-time sync to matching open tabs (#4 & #7)
+      const nextTags = (typeof PenaV2 !== 'undefined' && PenaV2.normalizeTags)
+        ? PenaV2.normalizeTags(tagsInputEl ? tagsInputEl.value : '')
+        : [];
+      await persistHighlightPatch(hl, { note: nextNote, tags: nextTags });
       try {
         const tabs = await chrome.tabs.query({});
         tabs.forEach((t) => {
@@ -1253,6 +1506,12 @@ async function renderHighlights() {
               highlightId: hl.id,
               layerId: hl.layerId || '',
               note: nextNote
+            }).catch(() => {});
+            chrome.tabs.sendMessage(t.id, {
+              action: 'updateHighlightTagsOnPage',
+              highlightId: hl.id,
+              layerId: hl.layerId || '',
+              tags: nextTags
             }).catch(() => {});
           }
         });
@@ -1281,7 +1540,9 @@ async function renderHighlights() {
 
     card.querySelector('.btn-hl-copy').addEventListener('click', (e) => {
       const btn = e.currentTarget;
-      const copyBody = hl.note ? `"${hl.text}"\nNote: ${hl.note}\n${hl.url}` : `"${hl.text}"\n${hl.url}`;
+      const copyBody = ExportImport.formatHighlightsAsMarkdownQuotes
+        ? ExportImport.formatHighlightsAsMarkdownQuotes([hl], colorMeanings)
+        : (hl.note ? `"${hl.text}"\nNote: ${hl.note}\n${hl.url}` : `"${hl.text}"\n${hl.url}`);
       navigator.clipboard.writeText(copyBody).then(() => {
         btn.classList.add('is-success');
         btn.innerHTML = SP_ICONS.check;
@@ -1313,7 +1574,6 @@ async function renderHighlights() {
           await chrome.storage.local.set({ [hl.storageKey]: next });
         }
       }
-      // Real-time sync removal to matching open tabs (#4)
       try {
         const tabs = await chrome.tabs.query({});
         tabs.forEach((t) => {
@@ -1328,8 +1588,26 @@ async function renderHighlights() {
       } catch (_) {}
       renderHighlights();
     });
-    listEl.appendChild(card);
-  });
+    return card;
+  };
+
+  if (spGroupByPage) {
+    const groups = new Map();
+    for (const hl of items) {
+      const key = hl.url || 'unknown';
+      if (!groups.has(key)) groups.set(key, { title: hl.pageTitle || hl.domain || key, url: hl.url, list: [] });
+      groups.get(key).list.push(hl);
+    }
+    for (const grp of groups.values()) {
+      const header = document.createElement('div');
+      header.className = 'sp-page-group-header';
+      header.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(grp.url)}">${escapeHtml(grp.title)}</span><span class="sp-meaning-pill">${grp.list.length}</span>`;
+      listEl.appendChild(header);
+      grp.list.forEach((hl) => listEl.appendChild(renderCard(hl)));
+    }
+  } else {
+    items.forEach((hl) => listEl.appendChild(renderCard(hl)));
+  }
 }
 
 async function loadCanonicalBookmarksAndCollections() {
@@ -1395,18 +1673,29 @@ async function saveCanonicalBookmarksAndCollections(bookmarksMap, collectionsMap
   await chrome.storage.local.remove(['exl_bookmarks', 'exl_bookmark_collections']).catch(() => {});
 }
 
-async function createCollectionFromSidepanel() {
-  const name = prompt('Enter new bookmark collection name:');
-  if (!name || !name.trim()) return null;
+function createCollectionFromSidepanel() {
+  const composer = document.getElementById('sp-new-collection-composer');
+  const input = document.getElementById('sp-new-collection-input');
+  if (!composer || !input) return null;
+  composer.classList.remove('hidden');
+  input.value = '';
+  input.focus();
+  return true;
+}
+
+async function commitInlineCollectionFromSidepanel(rawName) {
+  const name = String(rawName || '').trim();
+  if (!name) return null;
   const { bookmarksMap, collectionsMap } = await loadCanonicalBookmarksAndCollections();
   const id = 'col_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
   collectionsMap[id] = {
     id,
-    name: name.trim().slice(0, 60),
+    name: name.slice(0, 60),
     created: Date.now(),
     bookmarkIds: []
   };
   await saveCanonicalBookmarksAndCollections(bookmarksMap, collectionsMap);
+  if (typeof PenaV2 !== 'undefined') PenaV2.recordCapability?.('collections-filed');
   renderBookmarks();
   return id;
 }
@@ -1496,7 +1785,8 @@ async function renderBookmarks() {
       if (!matchesMediaScope(bm.url, scope)) return false;
       if (selectedCol !== 'all' && bm.collectionId !== selectedCol) return false;
       if (query) {
-        const hay = `${bm.title} ${bm.url} ${bm.description} ${bm.collectionName}`.toLowerCase();
+        const tagStr = Array.isArray(bm.tags) ? bm.tags.join(' ') : '';
+        const hay = `${bm.title} ${bm.url} ${bm.description} ${bm.collectionName} ${tagStr}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
@@ -1522,17 +1812,25 @@ async function renderBookmarks() {
       ? colList.map((c) => `<option value="${escapeHtml(c.id)}" ${c.id === bm.collectionId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')
       : '<option value="col_default_general">General</option>';
 
+    const bmTags = Array.isArray(bm.tags) ? bm.tags : [];
+    const bmTagsHtml = bmTags.length
+      ? `<div class="sp-tag-list">${bmTags.map((t) => `<span class="sp-tag-chip">#${escapeHtml(t)}</span>`).join('')}</div>`
+      : '';
+    const bmIcon = (typeof PenaV2 !== 'undefined' && PenaV2.UI_ICONS?.bookmark) || '';
+
     card.innerHTML = `
       <div class="bm-header-row">
-        <h4>🔖 <span>${escapeHtml(bm.title)}</span></h4>
+        <h4>${bmIcon}<span>${escapeHtml(bm.title)}</span></h4>
         ${colBadge}
       </div>
       <small class="bm-url" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(bm.url)}">${escapeHtml(bm.url)}</small>
       ${bm.description ? `<p class="bm-desc">${escapeHtml(bm.description)}</p>` : ''}
+      ${bmTagsHtml}
       <div class="bm-edit-panel hidden">
         <input type="text" class="search-input bm-edit-title" maxlength="100" placeholder="Bookmark title">
         <input type="url" class="search-input bm-edit-url" placeholder="https://...">
         <select class="select-input bm-edit-col" aria-label="Collection">${colOptionsHtml}</select>
+        <input type="text" class="search-input bm-edit-tags" placeholder="Tags (e.g. docs, reference)" value="${escapeHtml(bmTags.map((t) => `#${t}`).join(' '))}">
         <textarea class="bm-edit-desc" maxlength="200" rows="2" placeholder="Description (optional)..."></textarea>
         <div class="hl-note-editor-actions">
           <button type="button" class="btn-hl-note-cancel bm-edit-cancel">Cancel</button>
@@ -1576,6 +1874,10 @@ async function renderBookmarks() {
       const nextUrl = editUrl.value.trim();
       const nextColId = editCol.value;
       const nextDesc = editDesc.value.trim();
+      const editTagsEl = card.querySelector('.bm-edit-tags');
+      const nextTags = (typeof PenaV2 !== 'undefined' && PenaV2.normalizeTags)
+        ? PenaV2.normalizeTags(editTagsEl ? editTagsEl.value : '')
+        : [];
       if (!nextTitle) {
         alert('Title cannot be empty.');
         return;
@@ -1603,6 +1905,7 @@ async function renderBookmarks() {
         title: nextTitle.slice(0, 100),
         url: nextUrl,
         description: nextDesc.slice(0, 200),
+        tags: nextTags,
         collectionId: nextColId,
         updatedAt: Date.now()
       };
@@ -2119,7 +2422,7 @@ function renderRecordingCard(item, payload) {
       ? `Animated GIF (max ${gifMaxSec}s). Encoded locally in your browser.`
       : 'H.264 MP4 re-encoded locally with selected resolution.';
     progressWrap.classList.add('hidden');
-    progressFill.style.width = '0%';
+    progressFill.style.setProperty('--progress-scale', '0');
     updateExportEstimate();
   };
 
@@ -2207,12 +2510,12 @@ function renderRecordingCard(item, payload) {
         isConverting = true;
         runBtn.disabled = true;
         progressWrap.classList.remove('hidden');
-        progressFill.style.width = '4%';
+        progressFill.style.setProperty('--progress-scale', '0.04');
         hintEl.textContent = `Converting to ${fmt.toUpperCase()}…`;
         try {
           const onProgress = (ratio) => {
             const pct = Math.max(4, Math.min(100, Math.round(ratio * 100)));
-            progressFill.style.width = `${pct}%`;
+            progressFill.style.setProperty('--progress-scale', String(pct / 100));
             hintEl.textContent = `Encoding ${fmt.toUpperCase()}… ${pct}%`;
           };
           const outBlob = fmt === 'gif'
@@ -2293,5 +2596,584 @@ async function copyDataUrl(dataUrl) {
     await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
   } catch (err) {
     console.warn('[Sidepanel] Copy failed', err);
+  }
+}
+
+// =========================================================================
+// Pena v1.1.0 Side Panel Controllers (Library, Diff Drawer, Storage, Recap, Collections)
+// =========================================================================
+
+let spPageSummarySaveTimer = null;
+
+async function initV11SidepanelEnhancements() {
+  // 1. Group-by-Page toggle
+  const groupBtn = document.getElementById('btn-hl-group-page');
+  groupBtn?.addEventListener('click', () => {
+    spGroupByPage = !spGroupByPage;
+    groupBtn.classList.toggle('is-active', spGroupByPage);
+    groupBtn.setAttribute('aria-pressed', String(spGroupByPage));
+    renderHighlights();
+  });
+
+  // 2. Batch-Tag Page Highlights inline composer
+  const batchBtn = document.getElementById('btn-hl-batch-tag');
+  const batchComposer = document.getElementById('hl-batch-tag-composer');
+  const batchInput = document.getElementById('hl-batch-tag-input');
+  const batchApply = document.getElementById('btn-hl-batch-tag-apply');
+  const batchCancel = document.getElementById('btn-hl-batch-tag-cancel');
+  batchBtn?.addEventListener('click', () => {
+    batchComposer?.classList.toggle('hidden');
+    if (batchComposer && !batchComposer.classList.contains('hidden')) batchInput?.focus();
+  });
+  batchCancel?.addEventListener('click', () => {
+    batchComposer?.classList.add('hidden');
+    if (batchInput) batchInput.value = '';
+  });
+  const applyBatchTags = async () => {
+    const raw = batchInput?.value || '';
+    const toAdd = typeof PenaV2 !== 'undefined' && PenaV2.normalizeTags ? PenaV2.normalizeTags(raw) : [];
+    if (!toAdd.length) return;
+    const targets = spSelectedHighlightIds.size > 0
+      ? spLastVisibleHighlights.filter((h) => spSelectedHighlightIds.has(h.id))
+      : spLastVisibleHighlights;
+    for (const hl of targets) {
+      const merged = PenaV2.normalizeTags([...(hl.tags || []), ...toAdd]);
+      await persistHighlightPatch(hl, { tags: merged });
+    }
+    if (batchInput) batchInput.value = '';
+    batchComposer?.classList.add('hidden');
+    renderHighlights();
+  };
+  batchApply?.addEventListener('click', applyBatchTags);
+  batchInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); applyBatchTags(); }
+    else if (e.key === 'Escape') { batchComposer?.classList.add('hidden'); }
+  });
+
+  // 3. Copy Quotes as Markdown + Export Current Page MD + Open Reader View
+  document.getElementById('btn-hl-copy-quotes')?.addEventListener('click', async () => {
+    const targets = spSelectedHighlightIds.size > 0
+      ? spLastVisibleHighlights.filter((h) => spSelectedHighlightIds.has(h.id))
+      : spLastVisibleHighlights;
+    if (!targets.length) return;
+    const meanings = typeof PenaV2 !== 'undefined' && PenaV2.getColorMeanings ? await PenaV2.getColorMeanings() : {};
+    const md = ExportImport.formatHighlightsAsMarkdownQuotes(targets, meanings);
+    await navigator.clipboard.writeText(md).catch(() => {});
+    const btn = document.getElementById('btn-hl-copy-quotes');
+    if (btn) {
+      const orig = btn.textContent;
+      btn.textContent = `Copied (${targets.length})`;
+      setTimeout(() => { btn.textContent = orig; }, 1400);
+    }
+  });
+
+  document.getElementById('btn-hl-export-page-md')?.addEventListener('click', async () => {
+    const targetUrl = currentTabUrl || spLastVisibleHighlights[0]?.url;
+    if (!targetUrl) return;
+    await ExportImport.exportPageMarkdown(targetUrl, {
+      title: spLastVisibleHighlights.find((h) => h.url === targetUrl)?.pageTitle || ''
+    });
+  });
+
+  document.getElementById('btn-hl-open-reader')?.addEventListener('click', async () => {
+    await openReaderViewForCurrentOrSaved(currentTabUrl);
+  });
+
+  // 4. Collapsible Page Summary Note auto-save
+  const summaryTa = document.getElementById('sp-page-summary-input');
+  const summaryStatus = document.getElementById('sp-page-summary-status');
+  const summaryToggle = document.getElementById('sp-page-summary-toggle');
+  summaryToggle?.addEventListener('click', () => {
+    summaryTa?.classList.toggle('hidden');
+  });
+  summaryTa?.addEventListener('input', () => {
+    if (summaryStatus) summaryStatus.textContent = 'Saving…';
+    clearTimeout(spPageSummarySaveTimer);
+    spPageSummarySaveTimer = setTimeout(async () => {
+      if (!currentTabUrl) return;
+      await Storage.savePageSummaryNote(currentTabUrl, summaryTa.value);
+      if (summaryStatus) summaryStatus.textContent = 'Saved locally';
+    }, 350);
+  });
+
+  // 5. Daily Recap Shuffle
+  document.getElementById('btn-recap-shuffle')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    spRecapShuffleOffset += 1;
+    renderHighlights();
+  });
+
+  // 6. Non-blocking Inline Bookmark Collection Composer
+  const colComposer = document.getElementById('sp-new-collection-composer');
+  const colInput = document.getElementById('sp-new-collection-input');
+  const colSave = document.getElementById('btn-sp-new-collection-save');
+  const colCancel = document.getElementById('btn-sp-new-collection-cancel');
+  const doCreateCol = async () => {
+    const val = colInput?.value || '';
+    colComposer?.classList.add('hidden');
+    if (colInput) colInput.value = '';
+    if (val.trim()) await commitInlineCollectionFromSidepanel(val);
+  };
+  colSave?.addEventListener('click', doCreateCol);
+  colCancel?.addEventListener('click', () => {
+    colComposer?.classList.add('hidden');
+    if (colInput) colInput.value = '';
+  });
+  colInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); doCreateCol(); }
+    else if (e.key === 'Escape') { colComposer?.classList.add('hidden'); }
+  });
+
+  // 7. What Changed? Diff Drawer actions
+  document.getElementById('btn-diff-close')?.addEventListener('click', () => {
+    document.getElementById('sp-diff-drawer')?.classList.add('hidden');
+    spActiveDiffContext = null;
+  });
+  document.getElementById('btn-diff-open-reader')?.addEventListener('click', () => {
+    if (!spActiveDiffContext) return;
+    chrome.runtime.sendMessage({
+      type: 'OPEN_READER_VIEW',
+      versionId: spActiveDiffContext.latestVersion?.versionId,
+      url: spActiveDiffContext.highlight?.url
+    }).catch(() => {});
+  });
+  const resolveDiffChoice = async (action) => {
+    if (!spActiveDiffContext) return;
+    const { highlight, latestVersion } = spActiveDiffContext;
+    await chrome.runtime.sendMessage({
+      type: 'RESOLVE_VERSION_DIFF',
+      pageUrl: highlight.url,
+      versionId: latestVersion?.versionId,
+      action
+    }).catch(() => {});
+
+    if (action === 'keep_original') {
+      await persistHighlightPatch(highlight, { anchorStatus: 'live' });
+    } else if (action === 'update_version') {
+      const nextText = highlight.liveText || highlight.text;
+      await persistHighlightPatch(highlight, {
+        text: nextText,
+        originalText: nextText,
+        liveText: nextText,
+        anchorStatus: 'live'
+      });
+    } else if (action === 'keep_both') {
+      await persistHighlightPatch(highlight, { anchorStatus: 'live' });
+    }
+    document.getElementById('sp-diff-drawer')?.classList.add('hidden');
+    spActiveDiffContext = null;
+    renderHighlights();
+  };
+  document.getElementById('btn-diff-keep-original')?.addEventListener('click', () => resolveDiffChoice('keep_original'));
+  document.getElementById('btn-diff-keep-both')?.addEventListener('click', () => resolveDiffChoice('keep_both'));
+  document.getElementById('btn-diff-update-version')?.addEventListener('click', () => resolveDiffChoice('update_version'));
+
+  // 8. Periodic Backup Reminder Banner & Settings controls
+  document.getElementById('btn-sp-backup-now')?.addEventListener('click', () => {
+    document.getElementById('btn-export-json')?.click();
+  });
+  document.getElementById('btn-sp-backup-snooze')?.addEventListener('click', async () => {
+    await ExportImport.snoozeBackupReminder?.(7);
+    document.getElementById('sp-backup-reminder')?.classList.add('hidden');
+  });
+
+  await initSettingsV11Controls();
+  await refreshBackupReminderBanner();
+  await updateTabMediaCounts();
+}
+
+async function loadPageSummaryIntoHighlights(visible = true) {
+  const wrap = document.getElementById('sp-page-summary');
+  const ta = document.getElementById('sp-page-summary-input');
+  if (!wrap || !ta) return;
+  if (!visible || !currentTabUrl) {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  const existing = await Storage.getPageSummaryNote(currentTabUrl).catch(() => null);
+  if (document.activeElement !== ta) {
+    ta.value = existing?.content || '';
+  }
+}
+
+async function renderDailyRecapCard(allHighlights, versionsByUrl, isAllScope) {
+  const card = document.getElementById('sp-daily-recap');
+  const listEl = document.getElementById('sp-daily-recap-list');
+  if (!card || !listEl) return;
+
+  const syncRes = await safeSyncGet({ exl_daily_recap_enabled: true });
+  if (!isAllScope || syncRes.exl_daily_recap_enabled === false) {
+    card.classList.add('hidden');
+    return;
+  }
+
+  const eligible = (allHighlights || []).filter((h) => h && h.text && h.intent !== 'censor');
+  if (eligible.length === 0) {
+    card.classList.add('hidden');
+    return;
+  }
+
+  const now = Date.now();
+  const sevenDaysMs = 7 * 86400000;
+  const dayStr = new Date().toISOString().slice(0, 10);
+  let seed = spRecapShuffleOffset * 31;
+  for (let i = 0; i < dayStr.length; i++) seed = (seed * 31 + dayStr.charCodeAt(i)) >>> 0;
+
+  const scored = eligible.map((h, idx) => {
+    const neverReviewed = !h.lastReviewedAt;
+    const stale = h.lastReviewedAt && (now - h.lastReviewedAt) >= sevenDaysMs;
+    const priority = neverReviewed ? 2 : (stale ? 1 : 0);
+    const jitter = ((seed + idx * 97 + String(h.id || '').length * 13) % 100) / 1000;
+    return { h, score: priority + jitter };
+  }).sort((a, b) => b.score - a.score);
+
+  const picks = scored.slice(0, 3).map((x) => x.h);
+  card.classList.remove('hidden');
+  listEl.innerHTML = '';
+
+  picks.forEach((hl) => {
+    const row = document.createElement('div');
+    row.className = 'sp-recap-item';
+    row.dataset.recapId = hl.id;
+    const hasSaved = (versionsByUrl.get(hl.url) || []).length > 0;
+    row.innerHTML = `
+      <div class="sp-recap-quote">“${escapeHtml(hl.text.slice(0, 140))}${hl.text.length > 140 ? '…' : ''}”</div>
+      <div class="sp-recap-foot">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px;" title="${escapeHtml(hl.pageTitle || hl.url)}">${escapeHtml(hl.pageTitle || hl.domain || 'Page')}</span>
+        <div style="display:flex;gap:4px;">
+          <button type="button" class="sp-chip-btn btn-recap-reviewed">Mark Reviewed</button>
+          <button type="button" class="sp-chip-btn btn-recap-open">${hasSaved ? 'Saved Copy' : 'Open'}</button>
+        </div>
+      </div>
+    `;
+    row.querySelector('.btn-recap-reviewed')?.addEventListener('click', async () => {
+      await persistHighlightPatch(hl, { lastReviewedAt: Date.now() });
+      renderHighlights();
+    });
+    row.querySelector('.btn-recap-open')?.addEventListener('click', () => {
+      const vers = versionsByUrl.get(hl.url) || [];
+      if (vers.length > 0) {
+        chrome.runtime.sendMessage({ type: 'OPEN_READER_VIEW', versionId: vers[0].versionId, url: hl.url }).catch(() => {});
+      } else if (hl.url) {
+        chrome.tabs.create({ url: hl.url });
+      }
+    });
+    listEl.appendChild(row);
+  });
+}
+
+function openDiffDrawer(hl, pageVersions = []) {
+  const drawer = document.getElementById('sp-diff-drawer');
+  const metaEl = document.getElementById('sp-diff-meta');
+  const diffEl = document.getElementById('sp-diff-render');
+  const origEl = document.getElementById('sp-diff-original');
+  if (!drawer || !diffEl || !origEl) return;
+
+  const sorted = [...(pageVersions || [])].sort((a, b) => (b.versionNumber || 1) - (a.versionNumber || 1));
+  const latestVersion = sorted[0] || null;
+  spActiveDiffContext = { highlight: hl, latestVersion };
+
+  const original = hl.originalText || hl.text || '';
+  const live = hl.liveText || hl.text || '';
+  const dateStr = hl.createdAt ? new Date(hl.createdAt).toLocaleString() : 'Capture time';
+
+  if (metaEl) {
+    metaEl.textContent = `Captured ${dateStr} · ${hl.pageTitle || hl.domain || hl.url}`;
+  }
+  if (typeof PenaV2 !== 'undefined' && PenaV2.PassageDiff) {
+    const diffRes = PenaV2.PassageDiff.diffWords(original, live);
+    diffEl.innerHTML = PenaV2.PassageDiff.renderDiffHtml(diffRes.tokens);
+  } else {
+    diffEl.textContent = live;
+  }
+  origEl.textContent = original;
+  drawer.classList.remove('hidden');
+}
+
+async function openDiffDrawerById(highlightId) {
+  const hl = spAllHighlightsCache.find((h) => h.id === highlightId);
+  if (!hl) return;
+  const versions = (typeof LocalDb !== 'undefined' && typeof LocalDb.getPageVersionsByUrl === 'function')
+    ? await LocalDb.getPageVersionsByUrl(hl.url).catch(() => [])
+    : [];
+  openDiffDrawer(hl, versions);
+}
+
+async function openReaderViewForCurrentOrSaved(targetUrl) {
+  let versions = [];
+  if (targetUrl && typeof LocalDb !== 'undefined' && typeof LocalDb.getPageVersionsByUrl === 'function') {
+    versions = await LocalDb.getPageVersionsByUrl(targetUrl).catch(() => []);
+  }
+  if (versions.length > 0) {
+    versions.sort((a, b) => (b.versionNumber || 1) - (a.versionNumber || 1));
+    await chrome.runtime.sendMessage({ type: 'OPEN_READER_VIEW', versionId: versions[0].versionId, url: targetUrl }).catch(() => {});
+    return;
+  }
+  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  let tab = activeTab;
+  if (tab && tab.url && tab.url.startsWith('chrome-extension://')) {
+    const tabs = await chrome.tabs.query({ currentWindow: true });
+    tab = tabs.find((t) => t.url && /^https?:\/\//.test(t.url)) || tab;
+  }
+  await chrome.runtime.sendMessage({
+    type: 'OPEN_READER_VIEW',
+    tabId: tab?.id,
+    url: tab?.url || targetUrl || ''
+  }).catch(() => {});
+}
+
+async function exportArchivalHtmlForCurrentPage() {
+  const url = currentTabUrl || spAllHighlightsCache[0]?.url || '';
+  const pageHls = spAllHighlightsCache.filter((h) => !url || h.url === url);
+  let versionRecord = null;
+  if (url && typeof LocalDb !== 'undefined' && typeof LocalDb.getPageVersionsByUrl === 'function') {
+    const list = await LocalDb.getPageVersionsByUrl(url).catch(() => []);
+    list.sort((a, b) => (b.versionNumber || 1) - (a.versionNumber || 1));
+    versionRecord = list[0] || null;
+  }
+  const summaryNote = url ? (await Storage.getPageSummaryNote(url).catch(() => null))?.content || '' : '';
+  return ExportImport.exportArchivalHTML({
+    url,
+    title: versionRecord?.title || pageHls[0]?.pageTitle || url || 'Pena Page Archive',
+    versionRecord,
+    highlights: pageHls,
+    summaryNote
+  });
+}
+
+async function refreshBackupReminderBanner() {
+  const banner = document.getElementById('sp-backup-reminder');
+  const textEl = document.getElementById('sp-backup-reminder-text');
+  if (!banner || !textEl || typeof ExportImport === 'undefined' || !ExportImport.getBackupReminderStatus) return;
+  const status = await ExportImport.getBackupReminderStatus().catch(() => null);
+  if (status?.shouldShow) {
+    const daysText = status.daysSinceBackup === null ? 'no backup yet' : `${status.daysSinceBackup} days ago`;
+    textEl.textContent = `${status.unsavedChanges} unsaved changes since your last backup (${daysText})`;
+    banner.classList.remove('hidden');
+  } else {
+    banner.classList.add('hidden');
+  }
+}
+
+async function updateTabMediaCounts() {
+  try {
+    const all = await chrome.storage.local.get(null);
+    let shots = 0;
+    let videos = 0;
+    for (const k of Object.keys(all || {})) {
+      if (k.startsWith('exl_screenshots_v1_')) shots++;
+      else if (k.startsWith('exl_recordings_v1_')) videos++;
+    }
+    const shotsBadge = document.getElementById('sp-shots-count');
+    const videosBadge = document.getElementById('sp-videos-count');
+    if (shotsBadge) {
+      shotsBadge.textContent = String(shots);
+      shotsBadge.classList.toggle('hidden', shots === 0);
+    }
+    if (videosBadge) {
+      videosBadge.textContent = String(videos);
+      videosBadge.classList.toggle('hidden', videos === 0);
+    }
+  } catch (_) {}
+}
+
+function formatBytesHuman(bytes) {
+  const b = Number(bytes) || 0;
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function renderSettingsStorageReport() {
+  const sumEl = document.getElementById('sp-storage-summary');
+  const barEl = document.getElementById('sp-storage-bar');
+  const legEl = document.getElementById('sp-storage-legend');
+  const sitesEl = document.getElementById('sp-storage-sites-list');
+  if (!barEl || !legEl || !sitesEl) return;
+
+  const report = await chrome.runtime.sendMessage({ type: 'GET_STORAGE_REPORT' }).catch(() => null);
+  if (!report || !report.success) {
+    if (sumEl) sumEl.textContent = 'Storage breakdown unavailable.';
+    return;
+  }
+
+  const cats = report.categories || {};
+  const total = Math.max(1, report.totalBytes || 0);
+  if (sumEl) {
+    sumEl.textContent = `Total local storage: ${formatBytesHuman(report.totalBytes)} · ${report.counts?.pageVersions || 0} saved pages · ${report.counts?.recordings || 0} recordings`;
+  }
+
+  const segDefs = [
+    { key: 'highlights', label: 'Highlights', color: '#fbbf24' },
+    { key: 'notes', label: 'Notes', color: '#34d399' },
+    { key: 'pageVersions', label: 'Saved Pages', color: '#6366f1' },
+    { key: 'screenshots', label: 'Shots', color: '#38bdf8' },
+    { key: 'recordings', label: 'Videos', color: '#f87171' }
+  ];
+
+  barEl.innerHTML = segDefs
+    .filter((s) => (cats[s.key] || 0) > 0)
+    .map((s) => {
+      const pct = Math.max(2, Math.round(((cats[s.key] || 0) / total) * 100));
+      return `<div class="sp-storage-seg" style="width:${pct}%;background:${s.color};" title="${s.label}: ${formatBytesHuman(cats[s.key])}"></div>`;
+    }).join('');
+
+  legEl.innerHTML = segDefs.map((s) =>
+    `<span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:8px;height:8px;border-radius:50%;background:${s.color};display:inline-block;"></span>${s.label}: ${formatBytesHuman(cats[s.key] || 0)}</span>`
+  ).join('');
+
+  const sites = Array.isArray(report.sites) ? report.sites : [];
+  if (!sites.length) {
+    sitesEl.innerHTML = '<p class="info-text">No per-site archives stored yet.</p>';
+    return;
+  }
+  sitesEl.innerHTML = '';
+  sites.slice(0, 15).forEach((site) => {
+    const row = document.createElement('div');
+    row.className = 'sp-storage-site-row';
+    row.dataset.siteDomain = site.domain;
+    row.innerHTML = `
+      <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;">
+        <strong style="color:var(--text-primary);">${escapeHtml(site.domain)}</strong>
+        <span style="color:var(--text-muted);margin-left:6px;font-variant-numeric:tabular-nums;">${formatBytesHuman(site.totalBytes)} · ${site.pageVersionsCount || 0} snap</span>
+      </div>
+      <button type="button" class="sp-chip-btn btn-purge-site" style="color:#fca5a5;border-color:rgba(248,113,113,0.4);">Delete Archive</button>
+    `;
+    row.querySelector('.btn-purge-site')?.addEventListener('click', async () => {
+      await chrome.runtime.sendMessage({ type: 'DELETE_SITE_ARCHIVE', domain: site.domain }).catch(() => {});
+      await renderSettingsStorageReport();
+      renderHighlights();
+    });
+    sitesEl.appendChild(row);
+  });
+}
+
+async function renderCapabilityCollections() {
+  const container = document.getElementById('sp-capability-collections');
+  if (!container || typeof PenaV2 === 'undefined' || !PenaV2.CAPABILITY_COLLECTIONS) return;
+  const state = PenaV2.getCapabilityState ? await PenaV2.getCapabilityState() : {};
+  container.innerHTML = Object.entries(PenaV2.CAPABILITY_COLLECTIONS).map(([, group]) => {
+    const doneCount = group.items.filter((it) => Boolean(state[it.id])).length;
+    return `
+      <div class="sp-coll-group">
+        <div class="sp-coll-head">
+          <span>${escapeHtml(group.title)}</span>
+          <span>${doneCount} / ${group.items.length}</span>
+        </div>
+        <div class="sp-coll-chips">
+          ${group.items.map((it) => `<span class="sp-coll-chip ${state[it.id] ? 'is-done' : ''}" title="${escapeHtml(it.desc)}">${escapeHtml(it.label)}</span>`).join('')}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function initSettingsV11Controls() {
+  // Backup reminder frequency
+  const freqSel = document.getElementById('backup-reminder-freq');
+  if (freqSel && ExportImport.getBackupMeta) {
+    const meta = await ExportImport.getBackupMeta();
+    freqSel.value = String(meta.frequencyDays ?? 14);
+    freqSel.addEventListener('change', async () => {
+      await ExportImport.setBackupReminderFrequency(Number(freqSel.value));
+      await refreshBackupReminderBanner();
+    });
+  }
+
+  // Archive settings (auto-save, retention, excluded domains)
+  const autoArchiveCb = document.getElementById('toggle-auto-archive');
+  const retentionSel = document.getElementById('archive-retention-select');
+  const applyRetBtn = document.getElementById('btn-apply-retention');
+  const exclInput = document.getElementById('archive-excluded-input');
+  const exclBtn = document.getElementById('btn-add-excluded-domain');
+  const exclListEl = document.getElementById('archive-excluded-list');
+
+  const renderExcluded = async () => {
+    if (!exclListEl || !PenaV2?.getArchiveSettings) return;
+    const cfg = await PenaV2.getArchiveSettings();
+    if (autoArchiveCb) autoArchiveCb.checked = cfg.autoSaveOnHighlight !== false;
+    if (retentionSel) retentionSel.value = String(cfg.retentionDays || 0);
+    exclListEl.innerHTML = '';
+    (cfg.excludedDomains || []).forEach((dom) => {
+      const row = document.createElement('div');
+      row.className = 'sp-storage-site-row';
+      row.innerHTML = `<span>${escapeHtml(dom)}</span><button type="button" class="sp-chip-btn">Remove</button>`;
+      row.querySelector('button')?.addEventListener('click', async () => {
+        const cur = await PenaV2.getArchiveSettings();
+        await PenaV2.saveArchiveSettings({ excludedDomains: (cur.excludedDomains || []).filter((d) => d !== dom) });
+        renderExcluded();
+      });
+      exclListEl.appendChild(row);
+    });
+  };
+  await renderExcluded();
+
+  autoArchiveCb?.addEventListener('change', async () => {
+    await PenaV2?.saveArchiveSettings?.({ autoSaveOnHighlight: autoArchiveCb.checked });
+  });
+  retentionSel?.addEventListener('change', async () => {
+    await PenaV2?.saveArchiveSettings?.({ retentionDays: Number(retentionSel.value) });
+  });
+  applyRetBtn?.addEventListener('click', async () => {
+    const days = Number(retentionSel?.value || 0);
+    if (days > 0 && typeof StorageQuotaManager !== 'undefined' && StorageQuotaManager.applyRetentionPolicy) {
+      const res = await StorageQuotaManager.applyRetentionPolicy(days);
+      applyRetBtn.textContent = `Cleaned ${res.deletedCount} old snapshot(s)`;
+      setTimeout(() => { applyRetBtn.textContent = 'Run Retention Cleanup'; }, 1800);
+      renderSettingsStorageReport();
+    }
+  });
+  exclBtn?.addEventListener('click', async () => {
+    const val = (exclInput?.value || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    if (!val || !PenaV2?.getArchiveSettings) return;
+    const cur = await PenaV2.getArchiveSettings();
+    await PenaV2.saveArchiveSettings({ excludedDomains: [...(cur.excludedDomains || []), val] });
+    if (exclInput) exclInput.value = '';
+    renderExcluded();
+  });
+
+  // Color Meanings editor
+  const spMeaningsGrid = document.getElementById('sp-color-meanings-grid');
+  const spMeaningsSave = document.getElementById('btn-save-sp-meanings');
+  if (spMeaningsGrid && typeof PenaV2 !== 'undefined' && PenaV2.V2_COLORS) {
+    const meanings = PenaV2.getColorMeanings ? await PenaV2.getColorMeanings() : {};
+    spMeaningsGrid.innerHTML = PenaV2.V2_COLORS.map((c) => `
+      <label style="display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:4px 7px;">
+        <span style="width:10px;height:10px;border-radius:50%;background:${c.swatch};flex-shrink:0;"></span>
+        <input type="text" data-sp-color-key="${c.key}" value="${escapeHtml(meanings[c.key] || c.label)}" maxlength="28" style="width:100%;min-width:0;background:transparent;border:none;color:var(--text-primary);font-size:11.5px;">
+      </label>
+    `).join('');
+    spMeaningsSave?.addEventListener('click', async () => {
+      const next = {};
+      spMeaningsGrid.querySelectorAll('input[data-sp-color-key]').forEach((inp) => {
+        next[inp.dataset.spColorKey] = inp.value;
+      });
+      await PenaV2.saveColorMeanings?.(next);
+      spMeaningsSave.textContent = 'Saved!';
+      setTimeout(() => { spMeaningsSave.textContent = 'Save Color Meanings'; }, 1300);
+      renderHighlights();
+    });
+  }
+
+  // Daily Recap toggle
+  const recapToggle = document.getElementById('toggle-daily-recap');
+  if (recapToggle) {
+    const syncRes = await safeSyncGet({ exl_daily_recap_enabled: true });
+    recapToggle.checked = syncRes.exl_daily_recap_enabled !== false;
+    recapToggle.addEventListener('change', async () => {
+      await safeSyncSet({ exl_daily_recap_enabled: recapToggle.checked });
+      renderHighlights();
+    });
+  }
+
+  // Pena Moments reward mode
+  const spRewardMode = document.getElementById('sp-reward-mode');
+  if (spRewardMode && PenaV2?.getRewardSettings) {
+    const rs = await PenaV2.getRewardSettings();
+    spRewardMode.value = rs.rewardMode || 'balanced';
+    spRewardMode.addEventListener('change', async () => {
+      await PenaV2.saveRewardSettings({ rewardMode: spRewardMode.value });
+    });
   }
 }

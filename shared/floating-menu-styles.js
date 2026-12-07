@@ -49,8 +49,8 @@
 
     @media (prefers-color-scheme: dark) {
       .fc-root:not(.fc-light-override) {
-        --fc-surface: #1e293b;
-        --fc-surface-hover: #334155;
+        --fc-surface: #131724;
+        --fc-surface-hover: #1b2234;
         --fc-border: rgba(255, 255, 255, 0.12);
         --fc-text: #f8fafc;
         --fc-muted: #94a3b8;
@@ -59,8 +59,8 @@
     }
 
     .fc-root.fc-dark-override {
-      --fc-surface: #1e293b;
-      --fc-surface-hover: #334155;
+      --fc-surface: #131724;
+      --fc-surface-hover: #1b2234;
       --fc-border: rgba(255, 255, 255, 0.12);
       --fc-text: #f8fafc;
       --fc-muted: #94a3b8;
@@ -94,6 +94,20 @@
       .fc-trigger {
         animation: none !important;
         background-position: 50% 50% !important;
+      }
+      .fc-row-item,
+      .fc-speed-item,
+      .fc-speed-pill,
+      .fc-radial-orb,
+      .fc-morph-card,
+      .fc-pill-sheet,
+      .fc-speed-utils,
+      .fc-radial-utils {
+        transform: none !important;
+        transition: opacity 120ms ease !important;
+      }
+      .fc-radial-node {
+        transition: opacity 120ms ease !important;
       }
     }
 
@@ -131,22 +145,24 @@
       font-family: inherit;
       font-weight: 700;
       padding: 0;
-      transition: transform var(--fc-dur) var(--fc-ease), background 0.25s ease, box-shadow 0.25s ease, opacity 0.22s ease;
+      transition: transform var(--fc-dur) var(--fc-ease), opacity 0.22s ease;
     }
 
     .fc-root.feel-calm .fc-trigger {
       animation-duration: 14s;
     }
 
-    /* Semi-transparent when closed and not hovered so content behind the button stays readable */
+    /* Semi-transparent & gradient paused when closed and idle (zero GPU repaint while idle) */
     .fc-root:not(.is-open):not(:hover):not(:focus-within) .fc-trigger {
       opacity: 0.38;
+      animation-play-state: paused;
     }
 
     .fc-root:hover .fc-trigger,
     .fc-root:focus-within .fc-trigger,
     .fc-root.is-open .fc-trigger {
       opacity: 1;
+      animation-play-state: running;
     }
 
     .fc-trigger:hover {
@@ -154,9 +170,14 @@
       box-shadow: 0 14px 28px -4px rgba(221, 66, 143, 0.58), 0 6px 14px -2px rgba(245, 146, 39, 0.36), 0 0 0 1px rgba(255, 255, 255, 0.28) inset;
     }
 
-    .fc-trigger:focus-visible {
-      outline: 3px solid #ec4899;
-      outline-offset: 3px;
+    .fc-trigger:focus-visible,
+    .fc-card-close:focus-visible,
+    .fc-row-item:focus-visible,
+    .fc-util-btn:focus-visible,
+    .fc-speed-item:focus-visible,
+    .fc-radial-node:focus-visible {
+      outline: 2px solid #818cf8;
+      outline-offset: 2px;
     }
 
     .fc-fab-circle {

@@ -33,7 +33,7 @@ const Highlighter = (function() {
     { id: 11, name: 'Light Gray', rgb: 'rgb(204, 207, 216)', hex: '#CCCFD8' }
   ];
 
-  let currentColor = COLORS[2]; // Default: Light Yellow
+  let currentColor = COLORS[3]; // Default: Light Yellow (Amber id: 4)
   let highlights = {};
   let isInitialized = false;
   let selectionToolbar = null;
@@ -44,6 +44,8 @@ const Highlighter = (function() {
   let savedRange = null; // Store the selected range for toolbar highlighting
   let contentObserver = null; // Watch for dynamic content loading
   let pendingHighlights = new Set(); // Track highlights that failed to render
+  let orphanSettleTimer = null;
+  let pageVersionAutoSavedUrl = null;
   let v2Overlay = null;
   let v2Enabled = true;
   let isSiteDisabled = false;
@@ -102,11 +104,22 @@ const Highlighter = (function() {
     if (!span || !hl) return;
     const isCensor = hl.intent === 'censor';
     const noteCls = hl.note ? ' exl-hl-has-note' : '';
+    const changedCls = hl.anchorStatus === 'changed' ? ' exl-hl-changed' : '';
+    if (hl.note) {
+      span.dataset.note = hl.note;
+    } else {
+      delete span.dataset.note;
+    }
+    if (hl.anchorStatus) {
+      span.dataset.anchorStatus = hl.anchorStatus;
+    } else {
+      delete span.dataset.anchorStatus;
+    }
     if (isCensor) {
       const mode = hl.censorMode === 'solid'
         ? 'solid'
         : (hl.censorMode === 'bg-match' ? 'bg-match' : 'blur');
-      span.className = `${HIGHLIGHT_CLASS_PREFIX} exl-hl-censor${noteCls}`;
+      span.className = `${HIGHLIGHT_CLASS_PREFIX} exl-hl-censor${noteCls}${changedCls}`;
       span.dataset.censorMode = mode;
       span.dataset.intent = 'censor';
       if (mode === 'bg-match') {
@@ -122,7 +135,7 @@ const Highlighter = (function() {
       }
       span.style.removeProperty('text-decoration');
     } else {
-      span.className = `${HIGHLIGHT_CLASS_PREFIX} exl-hl-color-${hl.colorId}${noteCls}`;
+      span.className = `${HIGHLIGHT_CLASS_PREFIX} exl-hl-color-${hl.colorId}${noteCls}${changedCls}`;
       span.dataset.colorId = String(hl.colorId);
       span.dataset.intent = 'highlight';
       delete span.dataset.censorMode;
@@ -1277,8 +1290,81 @@ const Highlighter = (function() {
     return STORAGE_PREFIX + layerId + '_' + window.location.href;
   }
 
+  function getV2FallbackStorageKey() {
+    const layerId = typeof LayerManager !== 'undefined' ? LayerManager.getActiveLayerId() : 'default';
+    return `${STORAGE_PREFIX}v2_${layerId}_${window.location.href}`;
+  }
+
+  function syncHighlightsToExtensionIdb() {
+    try {
+      if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+      const { layerId, pageUrl } = getPersistenceContext();
+      chrome.runtime.sendMessage({
+        type: 'SYNC_HIGHLIGHTS_TO_IDB',
+        pageUrl,
+        layerId,
+        highlights: Object.values(highlights)
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  async function maybeAutoSavePageVersion() {
+    try {
+      if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+      if (typeof PenaV2 === 'undefined' || !PenaV2.ArticleExtractor) return;
+      const pageUrl = window.location.href;
+      if (pageVersionAutoSavedUrl === pageUrl) return;
+
+      const archiveSettings = PenaV2.getArchiveSettings
+        ? await PenaV2.getArchiveSettings()
+        : { autoSaveOnHighlight: true, excludedDomains: [] };
+      if (archiveSettings.autoSaveOnHighlight === false) return;
+
+      if (PenaV2.SensitivePageGuard) {
+        const guard = PenaV2.SensitivePageGuard.evaluatePage(pageUrl, document, archiveSettings.excludedDomains || []);
+        if (guard.sensitive) {
+          console.log('[Highlighter] Skipping auto-archive on sensitive page:', guard.reason);
+          return;
+        }
+      }
+
+      const extracted = await PenaV2.ArticleExtractor.extractPage(document, pageUrl);
+      if (!extracted || !extracted.plainText) return;
+      pageVersionAutoSavedUrl = pageUrl;
+      chrome.runtime.sendMessage({
+        type: 'SAVE_PAGE_VERSION',
+        snapshot: extracted,
+        trigger: 'first-highlight'
+      }).catch(() => {});
+    } catch (err) {
+      console.warn('[Highlighter] Auto-save page version skipped:', err?.message);
+    }
+  }
+
+  async function checkPageVersionOnRevisit() {
+    try {
+      if (Object.keys(highlights).length === 0) return;
+      if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+      if (typeof PenaV2 === 'undefined' || !PenaV2.ArticleExtractor) return;
+      const pageUrl = window.location.href;
+      if (PenaV2.SensitivePageGuard) {
+        const archiveSettings = PenaV2.getArchiveSettings ? await PenaV2.getArchiveSettings() : { excludedDomains: [] };
+        if (PenaV2.SensitivePageGuard.evaluatePage(pageUrl, document, archiveSettings.excludedDomains || []).sensitive) {
+          return;
+        }
+      }
+      const extracted = await PenaV2.ArticleExtractor.extractPage(document, pageUrl);
+      if (!extracted || !extracted.contentHash) return;
+      chrome.runtime.sendMessage({
+        type: 'CHECK_PAGE_VERSION',
+        pageUrl,
+        snapshot: extracted
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
   /**
-   * Load highlights from storage (with backward compatibility for old format)
+   * Load highlights from storage (with backward compatibility for v1, v2, and legacy keys)
    */
   async function loadHighlights() {
     const { layerId, pageUrl } = getPersistenceContext();
@@ -1302,10 +1388,10 @@ const Highlighter = (function() {
 
     return new Promise((resolve) => {
       const key = getStorageKey();
+      const v2Key = getV2FallbackStorageKey();
       const oldKey = getOldStorageKey();
       
-      // Try new format first, then fall back to old format
-      chrome.storage.local.get([key, oldKey], async (result) => {
+      chrome.storage.local.get([key, v2Key, oldKey], async (result) => {
         if (chrome.runtime.lastError) {
           console.error('[Highlighter] Error loading highlights:', chrome.runtime.lastError);
           highlights = {};
@@ -1313,17 +1399,16 @@ const Highlighter = (function() {
           return;
         }
         
-        // Prefer new format, fall back to old format
-        highlights = result[key] || result[oldKey] || {};
-        
-        if (result[oldKey] && !result[key]) {
-          console.log('[Highlighter] Loaded highlights from old format, migration will handle upgrade');
-        }
+        // Merge legacy -> v2 -> canonical v1 so imported v2-only keys always restore
+        highlights = {
+          ...(result[oldKey] || {}),
+          ...(result[v2Key] || {}),
+          ...(result[key] || {})
+        };
 
         if (isLocalDbAvailable() && Object.keys(highlights).length > 0) {
           try {
             await persistHighlightsToLocalDb();
-            console.log('[Highlighter] Migrated highlights to LocalDb');
           } catch (error) {
             console.warn('[Highlighter] Failed to migrate highlights to LocalDb:', error);
           }
@@ -1356,6 +1441,7 @@ const Highlighter = (function() {
           console.error('[Highlighter] Error saving highlights:', chrome.runtime.lastError);
         } else {
           console.log('[Highlighter] Saved', Object.keys(highlights).length, 'highlights');
+          syncHighlightsToExtensionIdb();
         }
         resolve();
       });
@@ -1421,41 +1507,74 @@ const Highlighter = (function() {
       ? 'solid'
       : (options.censorMode === 'bg-match' ? 'bg-match' : 'blur');
     
-    // Get XPath BEFORE wrapping (of the container element)
     const containerElement = range.commonAncestorContainer.nodeType === Node.TEXT_NODE 
       ? range.commonAncestorContainer.parentElement 
       : range.commonAncestorContainer;
-    const xpath = getXPath(containerElement);
+    const anchorEngine = typeof PenaV2 !== 'undefined' ? PenaV2.AnchorEngine : null;
+    const anchor = anchorEngine
+      ? anchorEngine.captureAnchor(range, document.body)
+      : null;
+    const xpath = anchor?.dom?.xpath || getXPath(containerElement);
+    const canonicalEl = document.querySelector('link[rel="canonical"]');
+    const canonicalUrl = canonicalEl?.href || pageUrl;
+    const context = typeof PenaV2 !== 'undefined' && PenaV2.ArticleExtractor?.extractHighlightContext
+      ? PenaV2.ArticleExtractor.extractHighlightContext(range)
+      : null;
+    const now = Date.now();
 
     const record = {
       id: highlightId,
       text: selectedText,
+      originalText: selectedText,
+      liveText: selectedText,
       colorId: currentColor.id,
       intent,
       censorMode,
-      timestamp: Date.now(),
+      tags: Array.isArray(options.tags) && PenaV2?.normalizeTags ? PenaV2.normalizeTags(options.tags) : [],
+      timestamp: now,
+      updatedAt: now,
+      lastRevisitedAt: now,
+      lastReviewedAt: null,
       layerId,
       pageUrl,
+      canonicalUrl,
+      pageTitle: (document.title || window.location.hostname || '').trim(),
+      domain: (window.location.hostname || '').replace(/^www\./, '').toLowerCase(),
       xpath: xpath,
-      containerTag: containerElement.tagName.toLowerCase(),
+      containerTag: containerElement?.tagName ? containerElement.tagName.toLowerCase() : 'div',
       startOffset: range.startOffset,
-      endOffset: range.endOffset
+      endOffset: range.endOffset,
+      anchor,
+      anchorStatus: 'live',
+      context
     };
     
-    // Wrap selection in span
-    const span = document.createElement('span');
-    span.dataset.highlightId = highlightId;
-    applySpanAppearance(span, record);
-    
-    try {
-      range.surroundContents(span);
-    } catch (e) {
-      console.error('[Highlighter] Error wrapping selection:', e);
-      showToast('Cannot highlight this selection');
-      return null;
+    // Wrap selection safely across multi-tag DOM boundaries (TreeWalker segment splitter)
+    let createdSpans = [];
+    if (anchorEngine && typeof anchorEngine.wrapRangeSafely === 'function') {
+      createdSpans = anchorEngine.wrapRangeSafely(range, () => {
+        const span = document.createElement('span');
+        span.dataset.highlightId = highlightId;
+        applySpanAppearance(span, record);
+        return span;
+      }, highlightId);
     }
 
-    // Store highlight data with container XPath and offset info
+    if (createdSpans.length === 0) {
+      const span = document.createElement('span');
+      span.dataset.highlightId = highlightId;
+      applySpanAppearance(span, record);
+      try {
+        range.surroundContents(span);
+        createdSpans = [span];
+      } catch (e) {
+        console.error('[Highlighter] Error wrapping selection:', e);
+        showToast('Cannot highlight this selection');
+        return null;
+      }
+    }
+
+    // Store highlight data with composite anchor and metadata
     highlights[highlightId] = record;
 
     await saveHighlights();
@@ -1463,6 +1582,20 @@ const Highlighter = (function() {
       ? PenaV2.normalizeColorIdToKey(currentColor.id)
       : 'amber';
     recordSiteThemeHistory(colorKey, intent);
+
+    // Pena Moments Tier 1 reward & Capability tracking (strictly post-persistence)
+    if (typeof PenaV2 !== 'undefined') {
+      if (intent === 'censor') {
+        PenaV2.recordCapability?.('private-by-design');
+        PenaV2.reward?.({ type: 'redaction-applied', entityId: highlightId, spans: createdSpans });
+      } else {
+        PenaV2.recordCapability?.('first-mark');
+        PenaV2.reward?.({ type: 'highlight-applied', entityId: highlightId, spans: createdSpans });
+      }
+    }
+
+    // Phase 2: auto-capture deduplicated Saved Page Version on first highlight (respects SensitivePageGuard)
+    maybeAutoSavePageVersion();
     
     // Clear selection
     const selection = window.getSelection();
@@ -1533,6 +1666,7 @@ const Highlighter = (function() {
     document.querySelectorAll(`[data-highlight-id="${highlightId}"]`).forEach((span) => {
       applySpanAppearance(span, hl);
     });
+    hl.updatedAt = Date.now();
     await saveHighlights();
     return true;
   }
@@ -1558,8 +1692,49 @@ const Highlighter = (function() {
         span.classList.remove('exl-hl-has-note');
       }
     });
+    hl.updatedAt = Date.now();
     await saveHighlights();
     return true;
+  }
+
+  async function updateHighlightTags(highlightId, rawTags) {
+    const hl = highlights[highlightId];
+    if (!hl) return false;
+    const clean = typeof PenaV2 !== 'undefined' && PenaV2.normalizeTags
+      ? PenaV2.normalizeTags(rawTags)
+      : (Array.isArray(rawTags) ? rawTags : []);
+    hl.tags = clean;
+    hl.updatedAt = Date.now();
+    await saveHighlights();
+    return true;
+  }
+
+  function scheduleOrphanSettleCheck() {
+    clearTimeout(orphanSettleTimer);
+    if (pendingHighlights.size === 0) return;
+    orphanSettleTimer = setTimeout(async () => {
+      if (pendingHighlights.size === 0) return;
+      let changed = false;
+      for (const id of Array.from(pendingHighlights)) {
+        const hl = highlights[id];
+        if (!hl) {
+          pendingHighlights.delete(id);
+          continue;
+        }
+        if (document.querySelector(`[data-highlight-id="${id}"]`)) {
+          pendingHighlights.delete(id);
+          continue;
+        }
+        if (hl.anchorStatus !== 'orphaned') {
+          hl.anchorStatus = 'orphaned';
+          hl.updatedAt = Date.now();
+          changed = true;
+        }
+      }
+      if (changed) {
+        await saveHighlights();
+      }
+    }, 3500);
   }
 
   /**
@@ -1587,25 +1762,40 @@ const Highlighter = (function() {
    */
   async function renderHighlights() {
     const highlightList = Object.values(highlights);
+    let metadataChanged = false;
+    const now = Date.now();
     
-    for (const highlight of highlightList) {
-      const success = await renderSingleHighlight(highlight);
-      if (!success) {
+    for (let i = 0; i < highlightList.length; i++) {
+      const highlight = highlightList[i];
+      const res = await renderSingleHighlight(highlight);
+      if (!res || !res.rendered) {
         pendingHighlights.add(highlight.id);
       } else {
         pendingHighlights.delete(highlight.id);
+        highlight.lastRevisitedAt = now;
+        if (res.metadataChanged) metadataChanged = true;
       }
       
       // Yield to browser every 10 highlights to avoid blocking
-      if (highlightList.indexOf(highlight) % 10 === 0) {
+      if (i > 0 && i % 10 === 0) {
         await new Promise(resolve => setTimeout(resolve, 0));
       }
     }
 
+    if (metadataChanged) {
+      await saveHighlights();
+    }
+
     if (pendingHighlights.size > 0) {
       console.log('[Highlighter] Waiting for content to load for', pendingHighlights.size, 'highlights');
+      scheduleOrphanSettleCheck();
     } else {
       console.log('[Highlighter] All highlights rendered successfully');
+    }
+
+    // Check saved page version drift non-blockingly on revisit
+    if (highlightList.length > 0) {
+      setTimeout(() => checkPageVersionOnRevisit(), 650);
     }
   }
 
@@ -1614,89 +1804,117 @@ const Highlighter = (function() {
    */
   async function retryPendingHighlights() {
     const toRetry = Array.from(pendingHighlights);
+    let metadataChanged = false;
     
     for (const highlightId of toRetry) {
       const highlight = highlights[highlightId];
       if (highlight) {
-        const success = await renderSingleHighlight(highlight);
-        if (success) {
+        const res = await renderSingleHighlight(highlight);
+        if (res && res.rendered) {
           pendingHighlights.delete(highlightId);
+          highlight.lastRevisitedAt = Date.now();
+          if (res.metadataChanged) metadataChanged = true;
           console.log('[Highlighter] Successfully rendered pending highlight:', highlightId);
         }
       } else {
-        // Highlight was deleted, remove from pending
         pendingHighlights.delete(highlightId);
       }
       
-      // Yield to browser between retries
       await new Promise(resolve => setTimeout(resolve, 0));
     }
 
+    if (metadataChanged) {
+      await saveHighlights();
+    }
+
     if (pendingHighlights.size === 0) {
+      clearTimeout(orphanSettleTimer);
       console.log('[Highlighter] All highlights rendered successfully');
+    } else {
+      scheduleOrphanSettleCheck();
     }
   }
 
   /**
-   * Render a single highlight (async for better performance)
-   * Returns true if successful, false if content not yet available
+   * Render a single highlight using 4-Tier Multi-Strategy AnchorEngine (falls back to legacy single-node)
    */
   async function renderSingleHighlight(highlight) {
     try {
-      // Check if already rendered
       if (document.querySelector(`[data-highlight-id="${highlight.id}"]`)) {
-        return true;
+        return { rendered: true, metadataChanged: false };
       }
 
+      const anchorEngine = typeof PenaV2 !== 'undefined' ? PenaV2.AnchorEngine : null;
+      if (anchorEngine && typeof anchorEngine.resolveAnchor === 'function') {
+        const resolved = anchorEngine.resolveAnchor(highlight, document.body);
+        if (resolved && resolved.range && resolved.status !== 'pending' && resolved.status !== 'orphaned') {
+          let metadataChanged = false;
+          const prevStatus = highlight.anchorStatus;
+          highlight.anchorStatus = resolved.status;
+          if (!highlight.originalText) highlight.originalText = highlight.text;
+          if (resolved.status === 'changed') {
+            highlight.liveText = resolved.liveText || highlight.text;
+            metadataChanged = true;
+          } else {
+            highlight.liveText = highlight.originalText || highlight.text;
+            if (resolved.refreshedAnchor) {
+              highlight.anchor = resolved.refreshedAnchor;
+              highlight.xpath = resolved.refreshedAnchor.dom?.xpath || highlight.xpath;
+              metadataChanged = true;
+            }
+            if (prevStatus && prevStatus !== resolved.status) {
+              metadataChanged = true;
+            }
+          }
+
+          const spans = anchorEngine.wrapRangeSafely(resolved.range, () => {
+            const span = document.createElement('span');
+            span.dataset.highlightId = highlight.id;
+            applySpanAppearance(span, highlight);
+            return span;
+          }, highlight.id);
+
+          if (spans.length > 0) {
+            return { rendered: true, metadataChanged };
+          }
+        }
+        return { rendered: false, metadataChanged: false };
+      }
+
+      // Legacy fallback if AnchorEngine unavailable
       let containerElement = getElementByXPath(highlight.xpath);
-      
-      // Fallback: If XPath fails (dynamic content), search for text in common containers
       if (!containerElement) {
         containerElement = findContainerByText(highlight.text, highlight.containerTag);
       }
-      
       if (!containerElement) {
-        return false; // Content not loaded yet
+        return { rendered: false, metadataChanged: false };
       }
 
-      // Find the text node containing our highlighted text
       const textNodes = getTextNodesIn(containerElement);
-      let textFound = false;
-
       for (const textNode of textNodes) {
         const text = textNode.textContent;
         const index = text.indexOf(highlight.text);
-        
         if (index !== -1) {
-          // Create range for the found text
           const range = document.createRange();
           range.setStart(textNode, index);
           range.setEnd(textNode, index + highlight.text.length);
-
-          // Create and insert highlight span
           const span = document.createElement('span');
           span.dataset.highlightId = highlight.id;
           applySpanAppearance(span, highlight);
-
           try {
             range.surroundContents(span);
-            textFound = true;
-            break;
+            return { rendered: true, metadataChanged: false };
           } catch (e) {
             console.warn('[Highlighter] Could not wrap text for highlight:', highlight.id, e);
-            return false;
+            return { rendered: false, metadataChanged: false };
           }
         }
       }
 
-      if (!textFound) {
-        return false; // Text not found yet
-      }
-
-      return true; // Successfully rendered
+      return { rendered: false, metadataChanged: false };
     } catch (e) {
       console.warn('[Highlighter] Error rendering highlight:', highlight.id, e);
-      return false;
+      return { rendered: false, metadataChanged: false };
     }
   }
 
@@ -1859,10 +2077,15 @@ const Highlighter = (function() {
       id: hl.id,
       range,
       text: hl.text || range.toString(),
+      originalText: hl.originalText || hl.text || '',
+      liveText: hl.liveText || range.toString(),
       colorKey,
       note: hl.note || '',
+      tags: Array.isArray(hl.tags) ? hl.tags : [],
       intent: hl.intent || 'highlight',
-      censorMode: hl.censorMode || 'blur'
+      censorMode: hl.censorMode || 'blur',
+      anchorStatus: hl.anchorStatus || 'live',
+      timestamp: hl.timestamp || Date.now()
     };
   }
 
@@ -1916,6 +2139,9 @@ const Highlighter = (function() {
       }
       if (patch.note !== undefined) {
         await updateHighlightNote(id, patch.note);
+      }
+      if (patch.tags !== undefined) {
+        await updateHighlightTags(id, patch.tags);
       }
       return getHighlightRecordById(id);
     },
@@ -2389,6 +2615,8 @@ const Highlighter = (function() {
       v2ScrollResizeHandler = null;
     }
 
+    clearTimeout(orphanSettleTimer);
+    orphanSettleTimer = null;
     highlights = {};
     pendingHighlights.clear();
     isInitialized = false;
@@ -2401,6 +2629,7 @@ const Highlighter = (function() {
     removeHighlight,
     updateHighlightColor,
     updateHighlightNote,
+    updateHighlightTags,
     getHighlightById: (id) => (highlights[id] ? { ...highlights[id] } : null),
     clearCurrentPageHighlights,
     setColor,

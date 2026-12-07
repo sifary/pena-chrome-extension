@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — Pena — Highlighter, Notes & Web Capture
 
-> Last Updated: 2026-12-02
+> Last Updated: 2026-12-07
 
 ## Store Listing
 
@@ -14,14 +14,15 @@ Highlight text, pin rich sticky notes, capture & annotate screenshots, format te
 Pena is an all-in-one web research and productivity companion that lets you highlight, redact, annotate, capture, and organize information directly on any webpage — while keeping your work private on your device.
 
 FEATURES
-• Multi-Layer Workspaces & Blur Redaction — Select text on any webpage to highlight in 11 curated colors or redact sensitive details with Blur, Solid, or Background-Match censoring (plus a Screenshot-Safe lock). Organize annotations into switchable Layers so research, reviews, and study sets never collide.
-• Inline & Sticky Notes — Attach notes directly to highlighted text or pin compact, resizable rich-text sticky notes anywhere on a page (or locked to specific scrollable areas so they scroll with content). Notes gently fade when idle, hover-peek cleanly when collapsed, and convert bidirectionally between inline highlight notes and sticky notes in one click.
+• Resilient Multi-Strategy Highlighting, Tags & Blur Redaction — Select text across complex links, bold text, and code blocks to highlight in 6 semantic color meanings (Amber Key Idea, Emerald Evidence, Sky Definition, Violet Reference, Rose Question, Slate Action — all customizable) or redact sensitive details with Blur, Solid, or Background-Match censoring (plus a Screenshot-Safe lock). A 4-tier anchoring engine automatically re-anchors highlights when layouts shift and flags edited passages for comparison. Organize annotations with #tags and switchable Layers.
+• Offline Reader View & Local Page Snapshots — Automatically saves clean, sanitized local snapshots of pages you highlight (skipping sensitive banking, webmail, login, and checkout pages by default), lets you compare live changes with word-level diffs (Keep Original, Update, or Keep Both), and opens saved copies anytime in a distraction-free Dark / Light / Sepia Reader View—even if the original URL disappears or you are offline.
+• Inline & Sticky Notes — Attach notes and #tags directly to highlighted text or pin compact, resizable rich-text sticky notes anywhere on a page (or locked to specific scrollable areas so they scroll with content). Notes gently fade when idle, hover-peek cleanly when collapsed, and convert bidirectionally between inline highlight notes and sticky notes in one click.
 • Screenshot Editing Studio — Annotate any capture right away with precision Ruler, Handsfree, and Rectangle highlighters (adjustable angle, width, height, and corner radius), arrows, boxes, circles, text, callouts, and redaction — or reopen saved screenshots anytime to edit.
 • Multi-Mode Web Capture & Multi-Format Export — Capture a selected Area, visible Screen, Scrollable Area (such as chat logs), Full Page, or Force Full Page (auto-scrolling lazy-loaded pages) to PNG or JPEG, and record active browser tabs with audio to play back inline, open in fullscreen, or export locally as WebM, MP4, or animated GIF (up to 20s) with selectable quality presets and file-size estimates.
-• Unified Side Panel Archive — Search, filter (Current Page, Current Site, All Sites, or Layer), rename, copy, and revisit your entire local history of Notes, Sticky Notes, Highlights, Bookmarks, Screenshots, and Recordings from one sleek dark-glass side panel.
-• Adaptive Floating UI, Toolbar Styles & Page Themes — Pick from 4 selection popup bar styles (Morphing Pill, Radial Wheel, Margin Rail, Quick-Stamp) and 4 animated Floating Corner launchers (with idle translucency, side-switching, and per-site hide), plus a Whole-Page Light/Dark Theme Engine with Brightness, Contrast, and Warmth controls.
+• Searchable Side Panel Library & Daily Recap — Search and filter your entire local archive by color meaning, #tag, date range, or anchor status; group by page; batch-tag; save Page Summary Notes; revisit older highlights via the optional zero-AI Daily Recap; and monitor local storage with per-site cleanup and periodic backup reminders.
+• Adaptive Floating UI, Toolbar Styles & Page Themes — Pick from 4 selection popup bar styles (Morphing Pill, Radial Wheel, Margin Rail, Quick-Stamp) and 4 Pena Indigo Floating Corner launchers (with idle translucency, side-switching, and per-site hide), plus a Whole-Page Light/Dark Theme Engine with Brightness, Contrast, and Warmth controls.
 • Global Meeting Finder & World Clock — Compare timezones across a 24-hour visual overlap timeline, drag rows to reorder or hover between cities to insert timezones, track live solar day/night zones, toggle 12h/24h clocks, and copy formatted meeting invite timestamps in one click.
-• Unicode Text Formatter & 100% Local Backups — Right-click inside any plain-text input or textarea to apply Unicode Bold, Italic, Monospace, Case, or Symbols, and export/import your workspace locally in JSON, Markdown, Text, or XML with no cloud accounts required.
+• Unicode Text Formatter & 100% Local Backups — Right-click inside any plain-text input, textarea, or rich composer to apply Unicode Bold, Italic, Monospace, Case, or Symbols, and export locally as JSON, Per-Page Markdown (with YAML frontmatter), Markdown Quotes, CSV, Self-Contained Archival HTML, Text, or XML with no cloud accounts required.
 
 HOW TO USE
 1. Click the Pena toolbar icon or open the Floating Corner button on any webpage.
@@ -43,7 +44,7 @@ Live Walkthrough & Setup: https://sifary.github.io/pena-chrome-extension/
 Privacy Policy: https://sifary.github.io/pena-chrome-extension/privacy-policy.html
 Questions, bug reports, or feature requests? Contact faaiz@outlook.my.
 
-Version 1.0.2 — Hardens Manifest V3 CSP, web_accessible_resources (`use_dynamic_url: true`), and Service Worker protocol/frame boundaries for Chrome Enhanced Safe Browsing readiness; fixes Blur/Solid/Match-BG censoring and full feature parity on the Welcome & Style Studio sandboxes; fixes Pena Text Formatter inside rich contenteditable editors (LinkedIn/Quill) while eliminating MutationObserver reflow slowdowns; adds live GitHub Pages walkthrough & privacy hosting.
+Version 1.1.0 — Introduces Pena's unified Pena Indigo design system, compositor-only Pena Moments micro-celebrations (with `prefers-reduced-motion` support) and local Capability Collections; 4-tier multi-strategy highlight anchoring across complex DOM tags with `#tags`, custom Color Meanings, Page Summary Notes, and searchable Side Panel Library; local IndexedDB v3 offline page snapshots with sensitive-page auto-archive guardrails, word-level change diffs, and per-site Storage Manager; Offline & Live Reader View (`reader.html`); Per-Page Markdown, CSV, and Self-Contained Archival HTML exports; periodic Backup Reminders; and zero-AI Daily Recap.
 
 **Category**
 Productivity
@@ -78,7 +79,8 @@ English
 
 | Permission | Type | Justification |
 |------------|------|---------------|
-| `storage` | permissions | Stores user-created highlights, sticky notes, layers, bookmarks, screenshots, recording metadata, and preferences locally on the user's device, and syncs lightweight UI preferences (toolbar style, page theme overrides, floating button side) via Chrome Sync. |
+| `storage` | permissions | Stores user-created highlights, sticky notes, layers, bookmarks, screenshots, recording metadata, and preferences locally on the user's device, and syncs lightweight UI preferences (toolbar style, color meanings, reader typography, page theme overrides, floating button side) via Chrome Sync. |
+| `unlimitedStorage` | permissions | Allows Pena's 100% local IndexedDB (`ExLibrisLocalDB` v3) to safely store offline saved page snapshots (`page_versions`) and binary tab video recordings (`recordings`) on the user's device without premature browser quota eviction, paired with built-in per-site storage breakdown and retention cleanup controls. |
 | `tabs` | permissions | Reads the active tab's URL and title to scope highlights, sticky notes, layers, and captures to the correct page, synchronize edits from the Side Panel to matching open tabs, and open saved bookmarks, walkthrough, or fullscreen video player tabs. |
 | `activeTab` | permissions | Grants temporary access to the currently active tab when the user clicks the extension popup or context menu to capture screenshots, start tab recording, or format text. |
 | `contextMenus` | permissions | Adds right-click context menu items so users can highlight selected text or apply Unicode formatting inside editable inputs and textareas. |
@@ -145,7 +147,8 @@ Chrome's *"Proceed with caution: this extension is not trusted by Enhanced Safe 
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 1.0.2 | 2026-12-05 | Security & ESB hardening (removed legacy dead Main-World bridge loader, restricted `web_accessible_resources` to `icons/icon-48.png` with `use_dynamic_url: true`, scoped `http://*/*` + `https://*/*`, explicit strict MV3 CSP, hardened `background.js` `OPEN_TAB`/`sender.id`/offscreen boundaries); fixed Blur/Solid/Match-BG censoring and full feature parity on Welcome/Style Studio/Walkthrough pages; fixed Pena Text Formatter in rich `contenteditable` editors (LinkedIn/Quill) and eliminated SPA MutationObserver reflow slowdowns; added GitHub Pages hosting (`/docs`). | Ready for Upload |
+| 1.1.0 | 2026-12-07 | Unified Pena Indigo design system, non-blocking inline dark-glass dialogs, compositor-only Pena Moments & private local Capability Collections; 4-tier multi-strategy highlight anchoring (`AnchorEngine`) with `#tags`, custom Color Meanings, Page Summary Notes & searchable Side Panel Library; IndexedDB v3 (`page_versions`) offline page snapshots with `SensitivePageGuard` auto-skip, word-level `PassageDiff` drawer, per-site Storage Manager & Periodic Backup Reminders; Offline & Live Reader View (`reader.html`); Per-Page Markdown, CSV & Self-Contained Archival HTML exports; and zero-AI Daily Recap. | Ready for Upload |
+| 1.0.2 | 2026-12-05 | Security & ESB hardening (removed legacy dead Main-World bridge loader, restricted `web_accessible_resources` to `icons/icon-48.png` with `use_dynamic_url: true`, scoped `http://*/*` + `https://*/*`, explicit strict MV3 CSP, hardened `background.js` `OPEN_TAB`/`sender.id`/offscreen boundaries); fixed Blur/Solid/Match-BG censoring and full feature parity on Welcome/Style Studio/Walkthrough pages; fixed Pena Text Formatter in rich `contenteditable` editors (LinkedIn/Quill) and eliminated SPA MutationObserver reflow slowdowns; added GitHub Pages hosting (`/docs`). | Superseded by 1.1.0 |
 | 1.0.1 | 2026-12-03 | Full-workspace `pena-workspace-v2` JSON/MD/TXT/XML backup & restore across Side Panel and Popup; hardened `exl_bookmarks_v1` canonical Bookmarks with auto-`General` collection & full Side Panel CRUD; upgraded dark-glass Screenshot Editing Studio with live sliders, `°`/`px` readouts, drag-to-draw Box/Circle, Callout counter/reset, and 3-style × 3-shape Redact (Pixelate/Blur/Solid × Rectangle/Ruler/Handsfree); updated Popup header logo (`icons/icon-48.png`). | Superseded by 1.0.2 |
 | 1.0.0 | 2026-12-02 | Initial Chrome Web Store release. | Superseded by 1.0.1 |
 
@@ -155,4 +158,4 @@ Chrome's *"Proceed with caution: this extension is not trusted by Enhanced Safe 
 - `http://*/*` and `https://*/*` host and content script permissions are required because Pena is a general-purpose web annotation, capture, and theming tool that users invoke on webpages of their choice.
 - No remote code is executed; all scripts, styles, and libraries are bundled inside the package, and there are zero third-party cloud storage integrations or analytics SDKs.
 - Screenshot and tab recording features require explicit user interaction and cannot run on restricted `chrome://`, `chrome-extension://`, or Chrome Web Store pages.
-- Build and pre-flight verification script: `node scripts/package-cws.mjs` outputs `dist/pena-v1.0.2.zip`.
+- Build and pre-flight verification script: `node scripts/package-cws.mjs` outputs `dist/pena-v1.1.0.zip`.

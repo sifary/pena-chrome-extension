@@ -128,6 +128,7 @@
       border-radius: 999px;
       font-size: 12.5px;
       font-weight: 600;
+      font-variant-numeric: tabular-nums;
     }
 
     .progress-bar-mini {
@@ -158,8 +159,22 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      transition: all 0.15s ease;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
       font-family: inherit;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    a:focus-visible {
+      outline: 2px solid #818cf8;
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto !important; }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
     }
     .btn:hover { border-color: var(--accent-2); color: var(--accent-2); }
     .btn-primary {
@@ -753,19 +768,19 @@
     }
   </style>
 </head>
-<body>
+<body data-pena-surface="walkthrough">
   <header class="topbar">
     <div class="brand">
       <img id="wt-brand-logo" class="brand-logo" src="icons/icon-48.png" alt="Pena Logo" />
       <span>Pena Interactive Walkthrough</span>
-      <span class="version-pill">v1.0.2</span>
+      <span class="version-pill">v1.1.0</span>
     </div>
     <div class="topbar-controls">
       <div class="progress-chip">
         <span id="progress-text">0 / 0 steps</span>
         <div class="progress-bar-mini"><div id="progress-fill" class="progress-fill"></div></div>
       </div>
-      <button type="button" id="btn-theme" class="btn">☀️ Light Mode</button>
+      <button type="button" id="btn-theme" class="btn">Light Mode</button>
       <button type="button" id="btn-export-qa" class="btn btn-primary">Copy QA Report (MD)</button>
       <button type="button" id="btn-reset-all" class="btn btn-danger-ghost">Reset</button>
     </div>
@@ -1336,7 +1351,7 @@
               <input type="checkbox" id="s7-1" data-step="s7-1" />
               <label for="s7-1">
                 <strong>Switch between all 4 Popup Bar v2 modes</strong>
-                <span>In Popup &rarr; Features (or Style Studio), test <em>Morphing Pill</em>, <em>Radial Wheel</em>, <em>Margin Rail</em>, and <em>Quick-Stamp</em>; verify all 4 include Sticky Note &amp; Blur/Solid/Match-BG censor options.</span>
+                <span>In Popup &rarr; Actions (or Style Studio), test <em>Morphing Pill</em>, <em>Radial Wheel</em>, <em>Margin Rail</em>, and <em>Quick-Stamp</em>; verify all 4 include Sticky Note &amp; Blur/Solid/Match-BG censor options.</span>
               </label>
             </li>
             <li class="step-item">
@@ -1459,6 +1474,10 @@
   </main>
 
   <div id="toast" role="status" aria-live="polite"></div>
+  <script src="shared/v2-constants.js"></script>
+  <script src="shared/reward-styles.js"></script>
+  <script src="shared/reward-catalogue.js"></script>
+  <script src="shared/reward-controller.js"></script>
   <script src="walkthrough.js"></script>
 </body>
 </html>

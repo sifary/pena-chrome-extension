@@ -84,16 +84,18 @@ const RecordingManager = (function() {
       ].join(';');
 
       const dot = document.createElement('span');
-      dot.style.cssText = 'width:9px;height:9px;border-radius:50%;background:#ef4444;box-shadow:0 0 8px #ef4444;flex-shrink:0;';
+      dot.id = 'pena-recording-dot';
+      dot.style.cssText = 'width:9px;height:9px;border-radius:50%;background:#ef4444;flex-shrink:0;transition:background-color 140ms ease, border-radius 140ms ease;';
 
       const label = document.createElement('span');
       label.id = 'pena-recording-timer';
+      label.style.fontVariantNumeric = 'tabular-nums';
       label.textContent = 'REC 00:00';
 
       const stopBtn = document.createElement('button');
       stopBtn.id = 'pena-recording-stop-btn';
       stopBtn.type = 'button';
-      stopBtn.textContent = '⏹ Stop';
+      stopBtn.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-1px;margin-right:4px;"><rect x="5" y="5" width="14" height="14" rx="2"/></svg><span>Stop</span>`;
       stopBtn.style.cssText = [
         'appearance:none',
         'border:none',
@@ -103,10 +105,13 @@ const RecordingManager = (function() {
         'padding:4px 10px',
         'font-size:12px',
         'font-weight:700',
-        'cursor:pointer'
+        'cursor:pointer',
+        'display:inline-flex',
+        'align-items:center'
       ].join(';');
       stopBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        setPillFinalizing();
         openRecordedSidepanelSync();
         safeStop('manual');
       });
@@ -124,6 +129,51 @@ const RecordingManager = (function() {
       }, 500);
     } catch (err) {
       logWarn('[RecordingManager] Failed to render recording pill', err);
+    }
+  }
+
+  function setPillFinalizing() {
+    if (pillTimerInterval) {
+      clearInterval(pillTimerInterval);
+      pillTimerInterval = null;
+    }
+    if (!pillElement) return;
+    pillElement.style.borderColor = 'rgba(148,163,184,0.45)';
+    const dot = pillElement.querySelector('#pena-recording-dot');
+    if (dot) {
+      dot.style.background = '#94a3b8';
+      dot.style.borderRadius = '3px';
+    }
+    const timerEl = pillElement.querySelector('#pena-recording-timer');
+    if (timerEl) timerEl.textContent = 'Finalising…';
+    const stopBtn = pillElement.querySelector('#pena-recording-stop-btn');
+    if (stopBtn) {
+      stopBtn.disabled = true;
+      stopBtn.style.opacity = '0.5';
+    }
+  }
+
+  function resolveRecordingPillThenRemove(recordingId) {
+    if (typeof PenaV2 !== 'undefined') {
+      PenaV2.recordCapability?.('session-recorded');
+      PenaV2.reward?.({
+        type: 'recording-saved',
+        entityId: recordingId || String(Date.now()),
+        source: pillElement,
+        title: 'Recording saved locally'
+      });
+    }
+    if (pillElement) {
+      const dot = pillElement.querySelector('#pena-recording-dot');
+      if (dot) {
+        dot.style.background = '#34d399';
+        dot.style.borderRadius = '3px';
+      }
+      const timerEl = pillElement.querySelector('#pena-recording-timer');
+      if (timerEl) timerEl.textContent = 'Saved';
+      setTimeout(() => removeRecordingPill(), 420);
+    } else {
+      removeRecordingPill();
     }
   }
 
@@ -158,11 +208,12 @@ const RecordingManager = (function() {
         showRecordingPill(startTime);
         notifyStatus('recording', { startedAt: startTime });
       } else if (msg.status === 'stopping') {
+        setPillFinalizing();
         notifyStatus('stopping', { reason: msg.reason || 'manual' });
       } else if (msg.status === 'saved') {
         isOffscreenRecording = false;
         isStopping = false;
-        removeRecordingPill();
+        resolveRecordingPillThenRemove(msg.recordingId);
         notifyStatus('saved', { durationMs: msg.durationMs, sizeBytes: msg.sizeBytes });
       } else if (msg.status === 'discarded') {
         isOffscreenRecording = false;
@@ -527,6 +578,14 @@ const RecordingManager = (function() {
       }
 
       notifyStatus('saved', { durationMs, sizeBytes });
+      if (typeof PenaV2 !== 'undefined') {
+        PenaV2.recordCapability?.('session-recorded');
+        PenaV2.reward?.({
+          type: 'recording-saved',
+          entityId: recordingData.id,
+          title: 'Recording saved locally'
+        });
+      }
       logInfo('[RecordingManager] Recording saved', { durationMs, sizeBytes });
     } catch (error) {
       logError('[RecordingManager] Failed to finalize recording', error);

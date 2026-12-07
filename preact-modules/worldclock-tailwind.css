@@ -24,12 +24,11 @@
   padding: 8px 11px;
   font-size: 12.5px;
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s ease;
 }
 .wc-search-input::placeholder { color: #64748b; }
 .wc-search-input:focus {
-  border-color: #38bdf8;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+  border-color: #818cf8;
 }
 .wc-swap-btn {
   appearance: none;
@@ -186,11 +185,11 @@
   padding: 6px 8px;
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 .wc-subtab-btn:hover { color: #f8fafc; }
 .wc-subtab-btn.active {
-  background: #0a66c2;
+  background: #4f46e5;
   color: #ffffff;
 }
 
@@ -428,7 +427,7 @@
 .wc-surface .cursor-move { cursor: move; }
 .wc-surface .cursor-ew-resize { cursor: ew-resize; }
 .wc-surface .transition-colors,
-.wc-surface .transition-all { transition: all 0.15s ease; }
+.wc-surface .transition-all { transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.15s ease; }
 
 .wc-surface button {
   cursor: pointer;
@@ -499,14 +498,15 @@
   line-height: 1.2;
   cursor: pointer;
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s ease;
 }
 .wc-surface .wc-select-native:hover {
   border-color: rgba(129, 140, 248, 0.6);
 }
 .wc-surface .wc-select-native:focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
   border-color: #6366f1;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
 }
 .wc-surface .wc-select-native option {
   background: #0f172a;
@@ -777,6 +777,30 @@
 .wc-surface .wc-insert-close:hover {
   color: #ffffff;
   background: rgba(239, 68, 68, 0.22);
+}
+
+.wc-search-input:focus-visible,
+.wc-swap-btn:focus-visible,
+.wc-step-btn:focus-visible,
+.wc-subtab-btn:focus-visible,
+.wc-mini-btn:focus-visible,
+.wc-fmt-pill:focus-visible,
+.wc-copy-btn:focus-visible,
+.wc-row-icon-btn:focus-visible,
+.wc-insert-trigger:focus-visible,
+.wc-insert-search:focus-visible,
+.wc-insert-close:focus-visible,
+.wc-overlap-chip:focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wc-embed-root *,
+  .wc-surface * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
 .wc-insert-results {
   max-height: 160px;

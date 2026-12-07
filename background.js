@@ -486,6 +486,460 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
+  if (request.action === 'openStorageManager') {
+    (async () => {
+      if (chrome.storage?.session) {
+        chrome.storage.session.set({ penaPendingSidepanelTab: 'settings' }).catch(() => {});
+      }
+      try {
+        const openOpts = sender.tab?.id
+          ? { tabId: sender.tab.id }
+          : { windowId: sender.tab?.windowId };
+        await chrome.sidePanel.open(openOpts);
+        setTimeout(() => {
+          chrome.runtime.sendMessage({ type: 'SIDEPANEL_FOCUS', tab: 'settings' }).catch(() => {});
+        }, 120);
+        sendResponse({ success: true });
+      } catch (err) {
+        sendResponse({ success: false, error: err?.message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.type === 'SYNC_HIGHLIGHTS_TO_IDB') {
+    if (sender?.id !== chrome.runtime.id) {
+      sendResponse({ success: false, error: 'Unauthorized sender' });
+      return false;
+    }
+    (async () => {
+      try {
+        if (typeof LocalDb === 'undefined') {
+          sendResponse({ success: false, error: 'LocalDb unavailable' });
+          return;
+        }
+        const pageUrl = String(request.pageUrl || '');
+        const layerId = String(request.layerId || 'default');
+        const incoming = Array.isArray(request.highlights) ? request.highlights : [];
+        const incomingIds = new Set(incoming.map((h) => h && h.id).filter(Boolean));
+        const existing = pageUrl ? await LocalDb.getHighlightsByUrl(pageUrl).catch(() => []) : [];
+        const stale = existing.filter((h) => (h.layerId || 'default') === layerId && !incomingIds.has(h.id));
+        await Promise.all(stale.map((h) => LocalDb.deleteHighlight(h.id)));
+        if (incoming.length > 0) {
+          await LocalDb.bulkPutHighlights(incoming.map((h) => ({
+            ...h,
+            pageUrl: h.pageUrl || pageUrl,
+            layerId: h.layerId || layerId,
+            updatedAt: h.updatedAt || h.timestamp || Date.now()
+          })));
+        }
+        sendResponse({ success: true, count: incoming.length });
+      } catch (err) {
+        sendResponse({ success: false, error: err?.message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.type === 'DELETE_HIGHLIGHT_FROM_IDB') {
+    if (sender?.id !== chrome.runtime.id || !request.id) {
+      sendResponse({ success: false, error: 'Unauthorized or missing id' });
+      return false;
+    }
+    (async () => {
+      try {
+        await LocalDb.deleteHighlight(request.id);
+        sendResponse({ success: true });
+      } catch (err) {
+        sendResponse({ success: false, error: err?.message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.type === 'SAVE_PAGE_VERSION') {
+    if (sender?.id !== chrome.runtime.id) {
+      sendResponse({ success: false, error: 'Unauthorized sender' });
+      return false;
+    }
+    (async () => {
+      try {
+        const snap = request.snapshot || {};
+        if (!snap.pageUrl || !snap.contentHash) {
+          sendResponse({ success: false, error: 'Missing snapshot URL or contentHash' });
+          return;
+        }
+        const existing = await LocalDb.getPageVersionsByUrl(snap.pageUrl).catch(() => []);
+        existing.sort((a, b) => (a.versionNumber || 1) - (b.versionNumber || 1));
+        const latest = existing[existing.length - 1] || null;
+        const explicitMode = request.explicitMode || 'auto';
+        const now = Date.now();
+
+        // Deduplicate identical captures automatically
+        if (latest && latest.contentHash === snap.contentHash) {
+          const refreshed = { ...latest, lastVerifiedAt: now, updatedAt: now };
+          await LocalDb.putPageVersion(refreshed);
+          sendResponse({ success: true, deduplicated: true, versionId: latest.versionId, versionCount: existing.length });
+          return;
+        }
+
+        // Non-destructive drift handling: never auto-overwrite existing versions
+        if (latest && explicitMode === 'auto') {
+          const flagged = {
+            ...latest,
+            driftDetectedAt: now,
+            pendingLiveSnapshot: {
+              title: snap.title,
+              contentHash: snap.contentHash,
+              plainText: snap.plainText,
+              sanitizedHtml: snap.sanitizedHtml,
+              blocks: snap.blocks || [],
+              wordCount: snap.wordCount || 0,
+              capturedAt: now
+            },
+            updatedAt: now
+          };
+          await LocalDb.putPageVersion(flagged);
+          sendResponse({ success: true, drifted: true, versionId: latest.versionId, versionCount: existing.length });
+          return;
+        }
+
+        if (latest && explicitMode === 'update_version') {
+          const updated = {
+            ...latest,
+            ...snap,
+            versionId: latest.versionId,
+            versionNumber: latest.versionNumber || 1,
+            capturedAt: now,
+            lastVerifiedAt: now,
+            driftDetectedAt: null,
+            pendingLiveSnapshot: null,
+            updatedAt: now
+          };
+          await LocalDb.putPageVersion(updated);
+          sendResponse({ success: true, updated: true, versionId: updated.versionId, versionCount: existing.length });
+          return;
+        }
+
+        // First capture OR explicit 'keep_both' -> append new version record
+        const nextNum = (latest?.versionNumber || 0) + 1;
+        const versionId = `pv_${now}_${Math.random().toString(36).slice(2, 8)}`;
+        const record = {
+          versionId,
+          versionNumber: nextNum,
+          pageUrl: snap.pageUrl,
+          canonicalUrl: snap.canonicalUrl || snap.pageUrl,
+          domain: (snap.domain || '').replace(/^www\./, '').toLowerCase(),
+          title: snap.title || snap.pageUrl,
+          byline: snap.byline || '',
+          publishedTime: snap.publishedTime || '',
+          siteName: snap.siteName || '',
+          lang: snap.lang || 'en',
+          wordCount: snap.wordCount || 0,
+          contentHash: snap.contentHash,
+          plainText: snap.plainText || '',
+          sanitizedHtml: snap.sanitizedHtml || '',
+          blocks: Array.isArray(snap.blocks) ? snap.blocks : [],
+          capturedAt: snap.capturedAt || now,
+          lastVerifiedAt: now,
+          pinned: Boolean(request.pinned),
+          driftDetectedAt: null,
+          pendingLiveSnapshot: null,
+          updatedAt: now
+        };
+        if (latest && latest.pendingLiveSnapshot) {
+          await LocalDb.putPageVersion({ ...latest, driftDetectedAt: null, pendingLiveSnapshot: null, updatedAt: now });
+        }
+        await LocalDb.putPageVersion(record);
+        sendResponse({ success: true, created: true, versionId, versionNumber: nextNum, versionCount: existing.length + 1 });
+      } catch (err) {
+        sendResponse({ success: false, error: err?.message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.type === 'GET_PAGE_VERSIONS') {
+    if (sender?.id !== chrome.runtime.id) {
+      sendResponse({ success: false, error: 'Unauthorized sender' });
+      return false;
+    }
+    (async () => {
+      try {
+        let versions;
+        if (request.versionId) {
+          const single = await LocalDb.getPageVersion(request.versionId);
+          versions = single ? [single] : [];
+        } else if (request.pageUrl) {
+          versions = await LocalDb.getPageVersionsByUrl(request.pageUrl);
+        } else if (request.domain) {
+          versions = await LocalDb.getPageVersionsByDomain(request.domain);
+        } else {
+          versions = await LocalDb.getAllPageVersions();
+        }
+        versions.sort((a, b) => (b.capturedAt || 0) - (a.capturedAt || 0));
+        sendResponse({ success: true, versions });
+      } catch (err) {
+        sendResponse({ success: false, error: err?.message, versions: [] });
+      }
+    })();
+    return true;
+  }
+
+  if (request.type === 'CHECK_PAGE_VERSION') {
+    if (sender?.id !== chrome.runtime.id) {
+      sendResponse({ success: false, error: 'Unauthorized sender' });
+      return false;
+    }
+    (async () => {
+      try {
+        const pageUrl = String(request.pageUrl || '');
+        const snap = request.snapshot || null;
+        const versions = pageUrl ? await LocalDb.getPageVersionsByUrl(pageUrl).catch(() => []) : [];
+        versions.sort((a, b) => (a.versionNumber || 1) - (b.versionNumber || 1));
+        const latest = versions[versions.length - 1] || null;
+        if (!latest) {
+          sendResponse({ success: true, hasSavedVersion: false, drifted: false });
+          return;
+        }
+        if (snap && snap.contentHash && snap.contentHash !== latest.contentHash) {
+          const now = Date.now();
+          await LocalDb.putPageVersion({
+            ...latest,
+            driftDetectedAt: now,
+            pendingLiveSnapshot: {
+              title: snap.title,
+              contentHash: snap.contentHash,
+              plainText: snap.plainText,
+              sanitizedHtml: snap.sanitizedHtml,
+              blocks: snap.blocks || [],
+              wordCount: snap.wordCount || 0,
+              capturedAt: now
+            },
+            updatedAt: now
+          });
+          sendResponse({
+            success: true,
+            hasSavedVersion: true,
+            drifted: true,
+            versionId: latest.versionId,
+            capturedAt: latest.capturedAt
+          });
+          return;
+        }
+        await LocalDb.putPageVersion({ ...latest, lastVerifiedAt: Date.now() });
+        sendResponse({ success: true, hasSavedVersion: true, drifted: false, versionId: latest.versionId });
+      } catch (err) {
+        sendResponse({ success: false, error: err?.message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.type === 'RESOLVE_VERSION_DIFF') {
+    if (sender?.id !== chrome.runtime.id) {
+      sendResponse({ success: false, error: 'Unauthorized sender' });
+      return false;
+    }
+    (async () => {
+      try {
+        const { pageUrl, versionId, action } = request;
+        let target = versionId ? await LocalDb.getPageVersion(versionId) : null;
+        if (!target && pageUrl) {
+          const list = await LocalDb.getPageVersionsByUrl(pageUrl);
+          list.sort((a, b) => (b.versionNumber || 1) - (a.versionNumber || 1));
+          target = list[0] || null;
+        }
+        if (!target) {
+          sendResponse({ success: true, resolved: true, noVersion: true });
+          return;
+        }
+        const now = Date.now();
+        if (action === 'keep_original') {
+          await LocalDb.putPageVersion({ ...target, driftDetectedAt: null, pendingLiveSnapshot: null, updatedAt: now });
+          sendResponse({ success: true, action, versionId: target.versionId });
+          return;
+        }
+        const pending = target.pendingLiveSnapshot || request.liveSnapshot;
+        if (!pending) {
+          sendResponse({ success: true, action, versionId: target.versionId });
+          return;
+        }
+        if (action === 'update_version') {
+          await LocalDb.putPageVersion({
+            ...target,
+            ...pending,
+            versionId: target.versionId,
+            versionNumber: target.versionNumber || 1,
+            capturedAt: now,
+            lastVerifiedAt: now,
+            driftDetectedAt: null,
+            pendingLiveSnapshot: null,
+            updatedAt: now
+          });
+          sendResponse({ success: true, action, versionId: target.versionId });
+          return;
+        }
+        if (action === 'keep_both') {
+          const all = await LocalDb.getPageVersionsByUrl(target.pageUrl);
+          const maxNum = all.reduce((m, v) => Math.max(m, v.versionNumber || 1), 1);
+          const newVersionId = `pv_${now}_${Math.random().toString(36).slice(2, 8)}`;
+          await LocalDb.putPageVersion({ ...target, driftDetectedAt: null, pendingLiveSnapshot: null, updatedAt: now });
+          await LocalDb.putPageVersion({
+            ...target,
+            ...pending,
+            versionId: newVersionId,
+            versionNumber: maxNum + 1,
+            capturedAt: now,
+            lastVerifiedAt: now,
+            driftDetectedAt: null,
+            pendingLiveSnapshot: null,
+            updatedAt: now
+          });
+          sendResponse({ success: true, action, versionId: newVersionId, versionNumber: maxNum + 1 });
+          return;
+        }
+        sendResponse({ success: false, error: 'Unsupported diff action' });
+      } catch (err) {
+        sendResponse({ success: false, error: err?.message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.type === 'DELETE_SITE_ARCHIVE') {
+    if (sender?.id !== chrome.runtime.id) {
+      sendResponse({ success: false, error: 'Unauthorized sender' });
+      return false;
+    }
+    (async () => {
+      try {
+        const domain = String(request.domain || '').replace(/^www\./, '').toLowerCase();
+        if (!domain) {
+          sendResponse({ success: false, error: 'Missing domain' });
+          return;
+        }
+        const deletedVersions = await LocalDb.deletePageVersionsByDomain(domain);
+        let deletedLocalKeys = 0;
+        if (request.includeAllSiteData) {
+          const allLocal = await chrome.storage.local.get(null);
+          const keysToRemove = [];
+          for (const key of Object.keys(allLocal || {})) {
+            if ((key.startsWith('exl_highlights_') || key.startsWith('exl_notes_') || key.startsWith('exl_screenshots_')) &&
+                key.toLowerCase().includes(domain)) {
+              keysToRemove.push(key);
+            }
+          }
+          if (keysToRemove.length > 0) {
+            await chrome.storage.local.remove(keysToRemove);
+            deletedLocalKeys = keysToRemove.length;
+          }
+        }
+        sendResponse({ success: true, domain, deletedVersions, deletedLocalKeys });
+      } catch (err) {
+        sendResponse({ success: false, error: err?.message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.type === 'GET_STORAGE_REPORT') {
+    if (sender?.id !== chrome.runtime.id) {
+      sendResponse({ success: false, error: 'Unauthorized sender' });
+      return false;
+    }
+    (async () => {
+      try {
+        const idbMetrics = await LocalDb.getStorageMetrics();
+        const allLocal = await chrome.storage.local.get(null);
+        const categories = {
+          highlights: 0,
+          notes: 0,
+          pageVersions: idbMetrics.pageVersionsBytes || 0,
+          screenshots: 0,
+          recordings: idbMetrics.recordingsBytes || 0,
+          other: 0
+        };
+        const byDomain = { ...(idbMetrics.byDomain || {}) };
+
+        const addDomain = (urlOrHost, bytes) => {
+          let host = '';
+          try {
+            host = urlOrHost.startsWith('http') ? new URL(urlOrHost).hostname : urlOrHost;
+          } catch (_) {
+            host = urlOrHost;
+          }
+          host = String(host || 'other').replace(/^www\./, '').toLowerCase() || 'other';
+          if (!byDomain[host]) {
+            byDomain[host] = { domain: host, totalBytes: 0, pageVersionsCount: 0, highlightsCount: 0, recordingsCount: 0 };
+          }
+          byDomain[host].totalBytes += bytes;
+        };
+
+        for (const [k, v] of Object.entries(allLocal || {})) {
+          const sz = (JSON.stringify(v) || '').length * 2;
+          if (k.startsWith('exl_highlights_')) {
+            categories.highlights += sz;
+            const urlMatch = k.match(/https?:\/\/[^\s]+/);
+            if (urlMatch) addDomain(urlMatch[0], sz);
+          } else if (k.startsWith('exl_notes_') || k === 'notes_map') {
+            categories.notes += sz;
+          } else if (k.startsWith('exl_screenshots_')) {
+            categories.screenshots += sz;
+            if (v?.url) addDomain(v.url, sz);
+          } else if (k.startsWith('exl_recordings_')) {
+            categories.recordings += sz;
+          } else {
+            categories.other += sz;
+          }
+        }
+
+        const totalBytes = Object.values(categories).reduce((a, b) => a + b, 0);
+        const sites = Object.values(byDomain)
+          .filter((s) => s.domain !== 'other' && (s.totalBytes > 0 || s.pageVersionsCount > 0))
+          .sort((a, b) => b.totalBytes - a.totalBytes);
+
+        sendResponse({
+          success: true,
+          totalBytes,
+          categories,
+          counts: {
+            pageVersions: idbMetrics.pageVersionsCount,
+            recordings: idbMetrics.recordingsCount,
+            highlights: idbMetrics.highlightsCount
+          },
+          sites
+        });
+      } catch (err) {
+        sendResponse({ success: false, error: err?.message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.type === 'OPEN_READER_VIEW') {
+    if (sender?.id !== chrome.runtime.id) {
+      sendResponse({ success: false, error: 'Unauthorized sender' });
+      return false;
+    }
+    (async () => {
+      try {
+        const params = new URLSearchParams();
+        if (request.versionId) params.set('versionId', String(request.versionId));
+        if (request.url) params.set('url', String(request.url));
+        const tabId = typeof request.tabId === 'number' ? request.tabId : sender.tab?.id;
+        if (typeof tabId === 'number' && !request.versionId) params.set('tabId', String(tabId));
+        const qs = params.toString();
+        const readerUrl = chrome.runtime.getURL(`reader.html${qs ? `?${qs}` : ''}`);
+        await chrome.tabs.create({ url: readerUrl, active: true });
+        sendResponse({ success: true, url: readerUrl });
+      } catch (err) {
+        sendResponse({ success: false, error: err?.message });
+      }
+    })();
+    return true;
+  }
+
   if (request.type === 'OPEN_WORLD_CLOCK') {
     chrome.tabs.create({ url: chrome.runtime.getURL('worldclock.html') }, () => {
       if (chrome.runtime.lastError) {

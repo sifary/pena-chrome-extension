@@ -1,4 +1,4 @@
-# Codebase Documentation: Pena — Highlighter, Notes & Web Capture (`v1.0.2`)
+# Codebase Documentation: Pena — Highlighter, Notes & Web Capture (`v1.1.0`)
 
 This document provides a systematic architectural and technical overview of **Pena** (*"Pen"* in Malay), a 100% local-first, zero-build Chrome Extension (Manifest V3) for web highlighting and redaction, pinned rich-text sticky notes, screenshot capture & annotation, direct tab recording with local MP4/GIF export, whole-page Light/Dark theming, universal Unicode text formatting, and timezone meeting planning.
 
@@ -8,11 +8,19 @@ This document provides a systematic architectural and technical overview of **Pe
 
 Pena runs on standard web pages (`http://*/*` and `https://*/*`) with zero remote backend servers, zero cloud-storage dependencies, and zero post-DOM-load layout shift on host pages:
 
-1. **Web Highlighter, Blur/Solid/Match-BG Censor & Multi-Layer Workspaces**:
-   - Highlight selected text with **Popup Bar v2** (Shadow DOM + Top Layer `popover="manual"` across 4 styles: **Morphing Pill**, **Radial Wheel**, **Margin Rail**, and **Quick-Stamp**), 6 v2 colors (11 swatches in the optional Top Banner), inline hover notes, and 1-click **Inline Note ↔ Pinned Sticky Note** conversion.
+1. **Resilient Multi-Strategy Web Highlighter, #Tags, Blur/Solid/Match-BG Censor & Multi-Layer Workspaces**:
+   - Highlight text across complex nested inline tags (`<strong>`, `<a>`, `<code>`, `<li>`) via `modules/anchorEngine.js` (`wrapRangeSafely()` + 4-tier restoration: DOM XPath/CSS → 64-char `TextQuoteSelector` + position proximity → fuzzy trigram/word `>= 0.72` `changed` detection retaining `originalText` → `orphaned` after settle window).
+   - **Popup Bar v2** (Shadow DOM + Top Layer `popover="manual"` across 4 styles: **Morphing Pill**, **Radial Wheel**, **Margin Rail**, and **Quick-Stamp**), 6 customizable semantic **Color Meanings** (`Amber` Key Idea, `Emerald` Evidence, `Sky` Definition, `Violet` Reference, `Rose` Question, `Slate` Action), inline `#tag` chips, drift diff pill, and 1-click **Inline Note ↔ Pinned Sticky Note** conversion.
    - **Blur / Solid / Match-BG Redaction**: Mask sensitive text in place with hover-to-peek and a global **Screenshot-Safe Lock Blurs** toggle (`hl_censor_lock`).
-   - **Multi-Layer Workspaces**: Separate highlights and sticky notes into named per-page layers with automatic cross-layer switching and orphan-free layer deletion.
+   - **Multi-Layer Workspaces**: Separate highlights and sticky notes into named per-page layers with non-blocking inline dark-glass rename/create/delete + 6.5s Undo toast, automatic cross-layer switching, and orphan-free layer deletion.
    - Per-site Highlighter disable (`exl_hl_disabled_domains`) keeps Capture, Sticky Notes, and the Side Panel active even on pages where text highlighting is turned off.
+2. **Offline & Live Reader View, Local Page Snapshots & Word-Level Diffs**:
+   - Auto-saves sanitized local snapshots (`page_versions` in extension-origin `LocalDb` v3 with `unlimitedStorage`) on highlight via `modules/articleExtractor.js`, deduplicating identical `contentHash` captures and protecting user privacy with `modules/sensitivePageGuard.js` (auto-skips banking, webmail, medical portals, login/checkout URLs, password/CC forms, and user-excluded domains).
+   - Non-destructively detects live page changes on revisit (`pendingLiveSnapshot`) and provides word-level LCS diffs (`modules/passageDiff.js`) in the Side Panel Diff Drawer & Reader View with **Keep Original**, **Update Saved Version**, or **Keep Both (`v2`)** actions.
+   - **Pena Reader (`reader.html` / `reader.css` / `reader.js`)**: Opens archived snapshots 100% offline or extracts live tabs with Dark / Light / Sepia themes, width/font/line-height controls, live highlighting synced back to `chrome.storage.local` + `LocalDb`, Page Summary Note editor, and Per-Page Markdown / Archival HTML exports.
+3. **Unified Pena Indigo Design System, Pena Moments & Capability Collections**:
+   - Canonical `--pena-*` tokens (`#0b0f19` canvas, `#131724` surface, `#4f46e5`/`#6366f1`/`#818cf8` Pena Indigo), monochrome SVGs, `:focus-visible`, `@media (prefers-reduced-motion: reduce)`, and compositor-only motion across every extension surface.
+   - `shared/reward-{styles,catalogue,controller}.js` delivers tasteful micro-celebrations (**Ink Sweep**, **Safe Seal**, **Note Unfold**, **Capture to Shots**, **Recording Resolve**, **Workspace Secured**, **Pena Constellation**) plus private local **Capability Collections** (`Discover`, `Master`, `Organise`).
 2. **Floating Corner Menu v2 & Optional Dark-Glass Top Banner**:
    - Default non-intrusive **Floating Corner Menu v2** (`#pena-floating-corner-host`) in Shadow DOM with 4 visual patterns (**Morphing Card**, **Speed Dial Stack**, **Radial Arc**, **Expanding Pill**), idle translucency (`opacity: 0.38`) with an animated Pena gradient, hover/click trigger modes, hide-on-scroll, and a 2×2 `.fc-footer-utils` bar (`Pin Banner`, `Disable HL`, per-site `Move Left/Right`, and per-site `Hide Here` with Undo).
    - Optional **Top Banner** (`#exl-hl-banner`) is created lazily only when explicitly pinned for a site/URL and exposes Highlight, Censor, 11 circular swatches, dark-glass Layers dropdown, Add Note, Bookmark, 5-mode Capture split dropdown, Record/Stop, Page Theme cycler, and Side Panel.
@@ -49,12 +57,13 @@ Pena is a **zero-build** Chrome Extension (no Webpack/Vite/Tailwind build step) 
 
 ```text
 extension758/
-├── manifest.json                   # MV3 manifest (v1.0.2, min Chrome 116, strict CSP, scoped http/https, dynamic WAR)
-├── background.js                   # Service worker (context menus w/ frameId, tabCapture+offscreen, Side Panel routing, validated messaging)
-├── content_script_highlighter.js   # Main content-script orchestrator (Floating Corner v2, lazy Top Banner, SPA URL sync, capture/notes)
-├── popup.html / popup.js           # Extension popup (420px Actions/Sites/Features/Backup <-> 760px embedded World Clock)
-├── sidepanel.html / sidepanel.js   # Unified Side Panel (Notes, Sticky Notes, Highlights, Bookmarks, Shots, Videos, Settings toggle)
-├── styles.css                      # Side Panel dark-glass stylesheet
+├── manifest.json                   # MV3 manifest (v1.1.0, min Chrome 116, unlimitedStorage, strict CSP, scoped http/https, dynamic WAR)
+├── background.js                   # Service worker (context menus w/ frameId, tabCapture+offscreen, LocalDb v3 snapshots/diffs/storage, Reader/SidePanel routing)
+├── content_script_highlighter.js   # Main content-script orchestrator (Floating Corner v2 + Reader action, lazy Top Banner, inline layer/bookmark composers, SPA sync)
+├── popup.html / popup.js           # Extension popup (420px Actions/Sites/Features/Backup + Reader/Recap/Backup Reminder <-> 760px embedded World Clock)
+├── sidepanel.html / sidepanel.js   # Unified Side Panel (Searchable Library, Diff Drawer, Storage Manager, Daily Recap, Color Meanings, Capability Collections)
+├── reader.html / .css / .js        # Offline & Live Reader View (Dark/Light/Sepia, typography prefs, live highlight sync, version diffs, archival export)
+├── styles.css                      # Side Panel dark-glass stylesheet (--pena-* tokens, compositor-only motion)
 ├── offscreen.html / offscreen.js   # MV3 offscreen document for active-tab MediaRecorder + AudioContext passthrough + LocalDb blob writes
 ├── video-player.html / .js         # Extension fullscreen video player & local WEBM/MP4/GIF exporter
 ├── worldclock.html / .js           # Standalone World Clock & Meeting Planner (Preact + HTM + D3)
@@ -264,15 +273,15 @@ Pena uses zero-config Node.js scripts (plus Playwright in `tests/` for automated
   ```pwsh
   node --check <file.js>
   ```
-- **Run full Playwright end-to-end suite** (27 automated tests in real Chromium `--headless=new` with the unpacked extension loaded):
+- **Run full Playwright end-to-end suite** (31 automated tests in real Chromium `--headless=new` with the unpacked extension loaded):
   ```pwsh
   node tests/validate-extension.mjs
   ```
-- **Sync GitHub Pages static site (`docs/`)** after updating `walkthrough.html`, `walkthrough.js`, `privacy-policy.html`, icons, or screenshots:
+- **Sync GitHub Pages static site (`docs/`)** after updating `walkthrough.html`, `walkthrough.js`, `privacy-policy.html`, `shared/reward-*.js`, icons, or screenshots:
   ```pwsh
   node scripts/sync-pages.mjs
   ```
-- **Run Chrome Web Store 18-check pre-flight audit & build clean ZIP** (`dist/pena-v1.0.2.zip`):
+- **Run Chrome Web Store 18-check pre-flight audit & build clean ZIP** (`dist/pena-v1.1.0.zip`):
   ```pwsh
   node scripts/package-cws.mjs
   ```

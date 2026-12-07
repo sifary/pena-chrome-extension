@@ -82,7 +82,7 @@
   </head>
   <body>
     <h1>Privacy Policy</h1>
-    <p class="meta">Pena — Highlighter, Notes &amp; Web Capture (v1.0.2) &middot; Last updated: December 5, 2026</p>
+    <p class="meta">Pena — Highlighter, Notes &amp; Web Capture (v1.1.0) &middot; Last updated: December 7, 2026</p>
 
     <div class="section">
       <p>
@@ -106,10 +106,21 @@
     <h3>Data Stored Locally on Your Device</h3>
     <ul>
       <li>
-        <strong>Highlights, Redactions, Layers, Sticky Notes &amp; Bookmarks:</strong>
-        Text highlights, blur/solid redactions, layer names, sticky note contents and
+        <strong>Highlights, Tags, Page Summaries, Redactions, Layers, Sticky Notes &amp; Bookmarks:</strong>
+        Text highlights (with multi-strategy anchors, `#tags`, and anchor drift history),
+        blur/solid redactions, layer names, Page Summary Notes, sticky note contents and
         scroll-pinning anchors, page URLs, and bookmark collections are stored locally
         on your device in Chrome's local extension storage and IndexedDB.
+      </li>
+      <li>
+        <strong>Offline Page Snapshots &amp; Reader Copies (Local IndexedDB):</strong>
+        When you highlight on a standard webpage (and Auto-Save is enabled), Pena stores a
+        sanitized, text-focused local copy of the article in your browser's extension-origin
+        IndexedDB (`page_versions`) so you can read it offline and compare text changes if the
+        live page is edited. To protect your privacy, Pena's built-in Sensitive Page Guard
+        automatically skips auto-archiving on banking, webmail, medical portal, login,
+        checkout, and password-form pages, as well as any custom domains you add to your
+        Excluded Domains list. Snapshots never leave your device unless you explicitly export them.
       </li>
       <li>
         <strong>Screenshots &amp; Tab Recordings:</strong>
@@ -150,8 +161,10 @@
     <p>The Extension requests only the permissions required for its features:</p>
     <ul>
       <li>
-        <strong><code>storage</code>:</strong> Saves annotations, captures, and
-        settings locally on your device and syncs lightweight UI preferences via Chrome Sync.
+        <strong><code>storage</code> &amp; <code>unlimitedStorage</code>:</strong> Saves
+        annotations, offline page snapshots, captures, and settings locally on your device
+        (preventing premature browser eviction of IndexedDB snapshots and recordings) and
+        syncs lightweight UI preferences via Chrome Sync.
       </li>
       <li>
         <strong><code>tabs</code> &amp; <code>activeTab</code>:</strong> Identifies the

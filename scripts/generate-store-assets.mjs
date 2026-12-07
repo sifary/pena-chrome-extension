@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Chrome Web Store Showcase Asset Generator for Pena v1.0.2
+ * Chrome Web Store Showcase Asset Generator for Pena v1.1.0
  *
  * Captures real live UI surfaces from the loaded MV3 extension and composes them
  * into publication-grade Chrome Web Store marketing slides inspired by store-assets/bestExamples:
@@ -601,6 +601,12 @@ async function main() {
     await sw.evaluate(async () => {
       await chrome.storage.local.set({
         exl_hl_banner_whitelist: { domains: ['127.0.0.1'], urls: [] },
+        exl_backup_meta: {
+          lastBackupAt: Date.now(),
+          itemCountAtLastBackup: 100,
+          frequencyDays: 14,
+          snoozedUntil: 0
+        },
         pena_worldclock: {
           zones: [
             'Asia/Kuala_Lumpur',
@@ -619,6 +625,7 @@ async function main() {
       });
       await chrome.storage.sync.set({
         hl_popup_mode: 'pill',
+        exl_daily_recap_enabled: false,
         floatingButtonConfig: {
           enabled: true,
           style: 'morph-card',
@@ -643,11 +650,14 @@ async function main() {
     await hideScrollbars(docsPage);
     await docsPage.waitForTimeout(300);
 
-    // Create a second layer "Architecture Review" so Multi-Layer dropdown & badges are real
+    // Create a second layer "Architecture Review" via non-blocking inline composer so Multi-Layer dropdown & badges are real
     await docsPage.locator('#exl-hl-banner .exl-hl-layer-btn').click();
     await docsPage.waitForTimeout(150);
-    docsPage.once('dialog', async (d) => { await d.accept('Architecture Review'); });
     await docsPage.locator('.exl-hl-layer-dropdown .exl-hl-new-layer').click();
+    const newLayerInp = docsPage.locator('.exl-hl-layer-dropdown input[data-role="new-layer-input"]');
+    await newLayerInp.waitFor({ state: 'visible', timeout: 3000 });
+    await newLayerInp.fill('Architecture Review');
+    await newLayerInp.press('Enter');
     await docsPage.waitForTimeout(250);
     await docsPage.locator('.exl-hl-layer-dropdown .exl-hl-layer-item', { hasText: 'Architecture Review' }).click();
     await docsPage.waitForTimeout(250);
@@ -679,6 +689,8 @@ async function main() {
     await hlOverlay.locator('[data-action="toggle-note"]').first().click();
     await docsPage.waitForTimeout(150);
     await hlOverlay.locator('.note-ta').fill('Confirm SAML & OAuth relay-state parity across all 3 edge clusters.');
+    await hlOverlay.locator('.tag-input').fill('architecture');
+    await hlOverlay.locator('.tag-input').press('Enter');
     await hlOverlay.locator('[data-action="save-note"]').click();
     await docsPage.waitForTimeout(240);
 
@@ -687,6 +699,8 @@ async function main() {
     await hlOverlay.locator('[data-action="toggle-note"]').first().click();
     await docsPage.waitForTimeout(150);
     await hlOverlay.locator('.note-ta').fill('Audit TLS 1.3 cipher list before v2.4 cutover.');
+    await hlOverlay.locator('.tag-input').fill('security');
+    await hlOverlay.locator('.tag-input').press('Enter');
     await hlOverlay.locator('[data-action="save-note"]').click();
     await docsPage.waitForTimeout(240);
 
@@ -1701,10 +1715,10 @@ async function main() {
           </div>
           <div class="privacy-strip">
             <div>
-              <strong>100% Local Storage + Interactive Walkthrough</strong>
-              <span>Zero cloud accounts, zero trackers, instant JSON/MD export.</span>
+              <strong>100% Local Storage + Offline Reader &amp; Walkthrough</strong>
+              <span>Zero cloud accounts, zero trackers, JSON/MD/CSV/Archival HTML export.</span>
             </div>
-            <span class="privacy-badge">v1.0.2 Local</span>
+            <span class="privacy-badge">v1.1.0 Local</span>
           </div>
         </div>
       </div>
@@ -1784,7 +1798,7 @@ async function main() {
     </style></head><body>
       <div class="top-row">
         <div class="logo-box"><img src="data:image/png;base64,${icon128Base64}" alt="Pena" /></div>
-        <div class="ver-pill">v1.0.2 · 100% Local</div>
+        <div class="ver-pill">v1.1.0 · 100% Local</div>
       </div>
       <div class="mid">
         <div class="title">Pena <span class="grad">Web Studio</span></div>
@@ -1922,7 +1936,7 @@ async function main() {
           <img class="brand-logo" src="data:image/png;base64,${icon128Base64}" alt="Pena" />
           <div>
             <div class="brand-name">Pena — Highlighter, Notes &amp; Web Capture</div>
-            <div class="brand-pill">CHROME EXTENSION · V1.0.2 · 100% LOCAL STORAGE</div>
+            <div class="brand-pill">CHROME EXTENSION · V1.1.0 · 100% LOCAL STORAGE</div>
           </div>
         </div>
         <h1 class="m-title">Annotate, Capture &amp;<br/><span class="m-grad">Organize Any Page</span></h1>

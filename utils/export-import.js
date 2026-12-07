@@ -114,9 +114,18 @@ const ExportImport = (function () {
     });
   }
 
+  const BACKUP_META_KEY = 'exl_backup_meta';
+  const DEFAULT_BACKUP_META = {
+    lastBackupAt: 0,
+    itemCountAtLastBackup: 0,
+    frequencyDays: 14,
+    snoozedUntil: 0
+  };
+
   function isExportableLocalKey(key) {
     if (!key) return false;
     if (key.startsWith('penaPending')) return false;
+    if (key.startsWith('exl_backup_') || key.startsWith('exl_highlighter_backup_')) return false;
     return (
       key === 'notes_map' ||
       key === 'pena_worldclock' ||
@@ -125,16 +134,101 @@ const ExportImport = (function () {
     );
   }
 
+  async function countWorkspaceItems(allLocalOpt, pageVersionsOpt) {
+    const allLocal = allLocalOpt || await getSafeLocalAll();
+    let count = 0;
+    const notesMap = allLocal.notes_map || {};
+    for (const list of Object.values(notesMap)) {
+      if (Array.isArray(list)) count += list.length;
+    }
+    for (const [k, v] of Object.entries(allLocal)) {
+      if (k.startsWith('exl_highlights_') && k !== 'exl_highlighter_storage_version' && v && typeof v === 'object') {
+        count += Array.isArray(v) ? v.length : Object.keys(v).length;
+      } else if (k.startsWith('exl_notes_') && k !== 'exl_notes_storage_version' && v && typeof v === 'object') {
+        count += Array.isArray(v) ? v.length : Object.keys(v).length;
+      } else if (k === 'exl_bookmarks_v1' && v && typeof v === 'object') {
+        count += Array.isArray(v) ? v.length : Object.keys(v).length;
+      }
+    }
+    if (Array.isArray(pageVersionsOpt)) {
+      count += pageVersionsOpt.length;
+    } else if (typeof LocalDb !== 'undefined' && typeof LocalDb.getAllPageVersions === 'function') {
+      try {
+        const pvs = await LocalDb.getAllPageVersions();
+        count += Array.isArray(pvs) ? pvs.length : 0;
+      } catch (_) {}
+    }
+    return count;
+  }
+
+  async function getBackupMeta() {
+    const all = await getSafeLocalAll();
+    const raw = all[BACKUP_META_KEY];
+    return { ...DEFAULT_BACKUP_META, ...(raw && typeof raw === 'object' ? raw : {}) };
+  }
+
+  async function updateBackupMeta(patch) {
+    const curr = await getBackupMeta();
+    const next = { ...curr, ...(patch || {}) };
+    await setSafeLocal({ [BACKUP_META_KEY]: next });
+    return next;
+  }
+
+  async function stampBackupCompleted(totalItemsOpt) {
+    const itemCount = typeof totalItemsOpt === 'number' ? totalItemsOpt : await countWorkspaceItems();
+    return updateBackupMeta({
+      lastBackupAt: Date.now(),
+      itemCountAtLastBackup: itemCount,
+      snoozedUntil: 0
+    });
+  }
+
+  async function snoozeBackupReminder(days = 7) {
+    return updateBackupMeta({ snoozedUntil: Date.now() + Number(days || 7) * 86400000 });
+  }
+
+  async function setBackupReminderFrequency(frequencyDays) {
+    const val = [0, 7, 14, 30].includes(Number(frequencyDays)) ? Number(frequencyDays) : 14;
+    return updateBackupMeta({ frequencyDays: val });
+  }
+
+  async function getBackupReminderStatus() {
+    const meta = await getBackupMeta();
+    const freqDays = Number(meta.frequencyDays ?? 14);
+    const now = Date.now();
+    const totalNow = await countWorkspaceItems();
+    const unsavedChanges = Math.max(0, totalNow - (Number(meta.itemCountAtLastBackup) || 0));
+    const daysSinceBackup = meta.lastBackupAt > 0
+      ? Math.floor((now - meta.lastBackupAt) / 86400000)
+      : null;
+
+    if (freqDays <= 0) {
+      return { shouldShow: false, daysSinceBackup, unsavedChanges, frequencyDays: freqDays, meta };
+    }
+    if (meta.snoozedUntil && now < meta.snoozedUntil) {
+      return { shouldShow: false, daysSinceBackup, unsavedChanges, frequencyDays: freqDays, meta };
+    }
+    const elapsedOk = meta.lastBackupAt === 0
+      ? true
+      : (now - meta.lastBackupAt) >= freqDays * 86400000;
+    const shouldShow = elapsedOk && unsavedChanges >= 5;
+    return { shouldShow, daysSinceBackup, unsavedChanges, frequencyDays: freqDays, meta };
+  }
+
   /**
    * Gather the entire Pena workspace from chrome.storage.local, chrome.storage.sync, and LocalDb.
    */
-  async function buildWorkspaceExport() {
+  async function buildWorkspaceExport(options = {}) {
+    const includePageVersions = options.includePageVersions !== false;
     const [allLocal, allSync] = await Promise.all([getSafeLocalAll(), getSafeSyncAll()]);
 
     let dbExport = null;
     if (typeof LocalDb !== 'undefined' && typeof LocalDb.exportEntities === 'function') {
       try {
-        dbExport = await LocalDb.exportEntities();
+        const storesToExport = includePageVersions
+          ? ['highlights', 'notes', 'bookmarks', 'collections', 'settings', 'page_versions']
+          : ['highlights', 'notes', 'bookmarks', 'collections', 'settings'];
+        dbExport = await LocalDb.exportEntities(storesToExport);
       } catch (_) {
         dbExport = null;
       }
@@ -274,10 +368,13 @@ const ExportImport = (function () {
     const stickyNotes = Array.from(stickiesById.values());
     const bookmarks = Array.from(bookmarksById.values());
     const bookmarkCollections = Array.from(collectionsById.values());
+    const pageVersions = includePageVersions && Array.isArray(dbExport?.stores?.page_versions)
+      ? dbExport.stores.page_versions
+      : [];
 
-    let extVersion = '1.0.0';
+    let extVersion = '1.1.0';
     try {
-      extVersion = chrome.runtime?.getManifest?.()?.version || '1.0.0';
+      extVersion = chrome.runtime?.getManifest?.()?.version || '1.1.0';
     } catch (_) {}
 
     return {
@@ -293,6 +390,7 @@ const ExportImport = (function () {
         collections: bookmarkCollections.length,
         layers: Object.keys(layers).length,
         screenshots: screenshots.length,
+        pageVersions: pageVersions.length,
         recordingsMetaOnly: recordingsMeta.length
       },
       data: {
@@ -304,8 +402,12 @@ const ExportImport = (function () {
         bookmarks,
         bookmarkCollections,
         screenshots,
+        pageVersions,
         recordingsMeta,
-        worldClock: allLocal.pena_worldclock || null
+        worldClock: allLocal.pena_worldclock || null,
+        colorMeanings: allSync.exl_color_meanings || null,
+        readerPrefs: allSync.exl_reader_prefs || null,
+        collectionsProgress: allLocal.exl_capability_collections_v1 || null
       },
       storageLocal,
       storageSync: allSync,
@@ -315,12 +417,233 @@ const ExportImport = (function () {
 
   // --- EXPORT FUNCTIONS ---
 
-  async function exportJSON() {
-    const payload = await buildWorkspaceExport();
+  async function exportJSON(options = {}) {
+    const payload = await buildWorkspaceExport(options);
     const jsonText = JSON.stringify(payload, null, 2);
     const blob = new Blob([jsonText], { type: 'application/json' });
     downloadFile(blob, `pena_workspace_backup_${getTodayStamp()}.json`);
+    const total = (payload.summary?.notes || 0) + (payload.summary?.highlights || 0) +
+      (payload.summary?.stickyNotes || 0) + (payload.summary?.bookmarks || 0) +
+      (payload.summary?.pageVersions || 0);
+    await stampBackupCompleted(total).catch(() => {});
     return payload;
+  }
+
+  function escapeCsvCell(val) {
+    const str = String(val ?? '');
+    if (/[",\r\n]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
+
+  function formatHighlightsAsMarkdownQuotes(highlights = [], colorMeanings = null) {
+    const lines = [];
+    for (const hl of highlights) {
+      if (!hl || !hl.text) continue;
+      const quote = String(hl.text).replace(/\s+/g, ' ').trim();
+      const note = hl.note ? ` — *${String(hl.note).trim()}*` : '';
+      const tags = Array.isArray(hl.tags) && hl.tags.length
+        ? ` (${hl.tags.map((t) => `#${t}`).join(' ')})`
+        : '';
+      const meaning = typeof PenaV2 !== 'undefined' && PenaV2.getColorMeaningLabel && hl.intent !== 'censor'
+        ? `[${PenaV2.getColorMeaningLabel(hl.colorId || hl.colorKey, colorMeanings)}] `
+        : '';
+      const src = hl.url || hl.pageUrl ? ` [Source](${hl.url || hl.pageUrl})` : '';
+      lines.push(`> ${meaning}${quote}${note}${tags}${src}`);
+    }
+    return lines.join('\n\n');
+  }
+
+  async function buildPageMarkdown(url, options = {}) {
+    const payload = await buildWorkspaceExport({ includePageVersions: false });
+    const colorMeanings = options.colorMeanings || payload.storageSync?.exl_color_meanings || (typeof PenaV2 !== 'undefined' ? PenaV2.DEFAULT_COLOR_MEANINGS : {});
+    const pageHls = Array.isArray(options.highlights) && options.highlights.length > 0
+      ? options.highlights
+      : (payload.data.highlights || []).filter((h) => (h.pageUrl || h.url) === url);
+    const pageNotes = (payload.data.notesMap?.[url] || []);
+    const summaryNote = pageNotes.find((n) => n && n.isPageSummary);
+    const summaryContent = typeof options.summaryNote === 'string' && options.summaryNote.trim()
+      ? options.summaryNote.trim()
+      : (summaryNote?.content || '').trim();
+    const title = options.title || pageHls[0]?.pageTitle || url || 'Untitled Page';
+    const allTags = Array.from(new Set(pageHls.flatMap((h) => Array.isArray(h.tags) ? h.tags : [])));
+
+    let md = '---\n';
+    md += `title: "${String(title).replace(/"/g, '\\"')}"\n`;
+    md += `url: "${url}"\n`;
+    md += `captured_at: "${new Date().toISOString()}"\n`;
+    md += `tags: [${allTags.map((t) => `"${t}"`).join(', ')}]\n`;
+    md += '---\n\n';
+    md += `# ${title}\n\n`;
+    md += `Source: ${url}\n\n`;
+
+    if (summaryContent) {
+      md += `## Page Summary\n\n${summaryContent}\n\n`;
+    }
+
+    const regularNotes = pageNotes.filter((n) => n && !n.isPageSummary);
+    if (regularNotes.length > 0) {
+      md += `## Notes\n\n`;
+      for (const n of regularNotes) {
+        md += `### ${n.title || 'Note'}\n\n${n.content || ''}\n\n`;
+      }
+    }
+
+    if (pageHls.length > 0) {
+      md += `## Highlights (${pageHls.length})\n\n`;
+      const grouped = new Map();
+      for (const hl of pageHls) {
+        const label = hl.intent === 'censor'
+          ? 'Redacted'
+          : (typeof PenaV2 !== 'undefined' && PenaV2.getColorMeaningLabel
+            ? PenaV2.getColorMeaningLabel(hl.colorId, colorMeanings)
+            : 'Highlights');
+        if (!grouped.has(label)) grouped.set(label, []);
+        grouped.get(label).push(hl);
+      }
+      for (const [groupLabel, list] of grouped.entries()) {
+        md += `### ${groupLabel}\n\n`;
+        for (const hl of list) {
+          const tagsStr = Array.isArray(hl.tags) && hl.tags.length ? ` · ${hl.tags.map((t) => `#${t}`).join(' ')}` : '';
+          const statusStr = hl.anchorStatus === 'changed' ? ' *(Passage changed on live page)*' : (hl.anchorStatus === 'orphaned' ? ' *(No longer on live page)*' : '');
+          md += `> ${String(hl.text || '').replace(/\s+/g, ' ').trim()}${statusStr}\n`;
+          if (hl.note) md += `>\n> *Note:* ${hl.note.trim()}\n`;
+          if (tagsStr) md += `\nTags:${tagsStr}\n`;
+          md += '\n';
+        }
+      }
+    }
+    return md;
+  }
+
+  async function exportPageMarkdown(url, options = {}) {
+    const md = await buildPageMarkdown(url, options);
+    const slug = String(options.title || url || 'page').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'page';
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    downloadFile(blob, `pena_${slug}_${getTodayStamp()}.md`);
+    return md;
+  }
+
+  async function buildHighlightsCSV(explicitHighlights = null, explicitMeanings = null) {
+    const payload = explicitHighlights ? null : await buildWorkspaceExport({ includePageVersions: false });
+    const list = explicitHighlights || payload?.data?.highlights || [];
+    const meanings = explicitMeanings || payload?.storageSync?.exl_color_meanings || (typeof PenaV2 !== 'undefined' ? PenaV2.DEFAULT_COLOR_MEANINGS : {});
+    const header = ['Date', 'Title', 'URL', 'Domain', 'Layer', 'Color Meaning', 'Intent', 'Highlight Quote', 'Note', 'Tags', 'Anchor Status'];
+    const rows = [header.map(escapeCsvCell).join(',')];
+
+    for (const hl of list) {
+      if (!hl) continue;
+      const url = hl.url || hl.pageUrl || '';
+      let domain = hl.domain || '';
+      if (!domain && url) {
+        try { domain = new URL(url).hostname.replace(/^www\./, ''); } catch (_) {}
+      }
+      const meaning = hl.intent === 'censor'
+        ? `Censor (${hl.censorMode || 'blur'})`
+        : (typeof PenaV2 !== 'undefined' && PenaV2.getColorMeaningLabel
+          ? PenaV2.getColorMeaningLabel(hl.colorId || hl.colorKey, meanings)
+          : String(hl.colorId || ''));
+      const dt = new Date(hl.createdAt || hl.timestamp || Date.now()).toISOString();
+      rows.push([
+        dt,
+        hl.pageTitle || domain || '',
+        url,
+        domain,
+        hl.layerId || 'default',
+        meaning,
+        hl.intent || 'highlight',
+        hl.originalText || hl.text || '',
+        hl.note || '',
+        Array.isArray(hl.tags) ? hl.tags.map((t) => `#${t}`).join(' ') : '',
+        hl.anchorStatus || 'live'
+      ].map(escapeCsvCell).join(','));
+    }
+    return rows.join('\r\n');
+  }
+
+  async function exportCSV(explicitHighlights = null, explicitMeanings = null) {
+    const csv = await buildHighlightsCSV(explicitHighlights, explicitMeanings);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    downloadFile(blob, `pena_highlights_${getTodayStamp()}.csv`);
+    return csv;
+  }
+
+  function escapeHtmlSafe(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function buildArchivalHTML({ url, title, versionRecord, highlights = [], summaryNote = '' }) {
+    const safeTitle = escapeHtmlSafe(title || versionRecord?.title || url || 'Pena Saved Page');
+    const safeUrl = escapeHtmlSafe(url || versionRecord?.pageUrl || '');
+    const captured = versionRecord?.capturedAt ? new Date(versionRecord.capturedAt).toLocaleString() : new Date().toLocaleString();
+    const hash = escapeHtmlSafe(versionRecord?.contentHash || 'unhashed');
+    const articleHtml = versionRecord?.sanitizedHtml || '<p><em>No full article snapshot captured for this page.</em></p>';
+
+    const hlCardsHtml = (highlights || []).map((hl) => {
+      const tagsHtml = Array.isArray(hl.tags) && hl.tags.length
+        ? `<div class="tags">${hl.tags.map((t) => `<span class="tag">#${escapeHtmlSafe(t)}</span>`).join('')}</div>`
+        : '';
+      return `
+        <div class="hl-item">
+          <blockquote>${escapeHtmlSafe(hl.originalText || hl.text || '')}</blockquote>
+          ${hl.note ? `<div class="hl-note"><strong>Note:</strong> ${escapeHtmlSafe(hl.note)}</div>` : ''}
+          ${tagsHtml}
+        </div>
+      `;
+    }).join('');
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${safeTitle} — Pena Archive</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Georgia, serif; background: #0b0f19; color: #f8fafc; margin: 0; padding: 32px 20px 64px; line-height: 1.7; }
+  .wrap { max-width: 780px; margin: 0 auto; }
+  .meta { background: #131724; border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 16px 18px; margin-bottom: 24px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px; color: #cbd5e1; }
+  .meta h1 { margin: 0 0 8px; font-size: 22px; color: #f8fafc; }
+  .meta a { color: #818cf8; word-break: break-all; }
+  .hash { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: #94a3b8; margin-top: 6px; }
+  .section-title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; margin: 28px 0 12px; }
+  .hl-item { background: #131724; border-left: 4px solid #fbbf24; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+  .hl-item blockquote { margin: 0; color: #f8fafc; }
+  .hl-note { margin-top: 8px; font-size: 13px; color: #cbd5e1; }
+  .tags { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag { background: rgba(99,102,241,0.22); color: #c7d2fe; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-family: sans-serif; }
+  .article { background: #131724; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 24px 26px; }
+  .article a { color: #93c5fd; }
+  .article pre { background: #0b0f19; padding: 12px; border-radius: 8px; overflow-x: auto; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="meta">
+      <h1>${safeTitle}</h1>
+      <div>Source: <a href="${safeUrl}" rel="noopener noreferrer">${safeUrl}</a></div>
+      <div>Captured: ${escapeHtmlSafe(captured)} · Exported by Pena (100% Local Archive)</div>
+      <div class="hash">Content Fingerprint: ${hash}</div>
+    </header>
+    ${summaryNote ? `<div class="section-title">Page Summary</div><div class="hl-item">${escapeHtmlSafe(summaryNote)}</div>` : ''}
+    ${highlights.length ? `<div class="section-title">Highlights (${highlights.length})</div>${hlCardsHtml}` : ''}
+    <div class="section-title">Saved Page Content</div>
+    <article class="article">${articleHtml}</article>
+  </div>
+</body>
+</html>`;
+  }
+
+  async function exportArchivalHTML({ url, title, versionRecord, highlights = [], summaryNote = '' }) {
+    const html = buildArchivalHTML({ url, title, versionRecord, highlights, summaryNote });
+    const slug = String(title || url || 'archive').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'archive';
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    downloadFile(blob, `pena_archive_${slug}_${getTodayStamp()}.html`);
+    return html;
   }
 
   async function exportMarkdown() {
@@ -626,7 +949,7 @@ const ExportImport = (function () {
         d.highlights.forEach((h) => {
           if (!h || !h.id) return;
           const layerId = h.layerId || 'default';
-          const key = h.storageKey || (h.pageUrl ? `exl_highlights_v2_${layerId}_${h.pageUrl}` : '');
+          const key = h.storageKey || (h.pageUrl ? `exl_highlights_v1_${layerId}_${h.pageUrl}` : '');
           if (!key) return;
           const cur = localUpdates[key] ?? existingLocal[key];
           if (Array.isArray(cur)) {
@@ -703,9 +1026,15 @@ const ExportImport = (function () {
         counts.settings = Object.keys(parsed.storageSync).length;
       }
 
-      // 1d. Also mirror into LocalDb if available
-      if (typeof LocalDb !== 'undefined' && typeof LocalDb.importEntities === 'function' && parsed.localDbStores) {
-        await LocalDb.importEntities({ version: 2, stores: parsed.localDbStores }, { merge: true }).catch(() => {});
+      // 1d. Also mirror into LocalDb (v3) if available (including page_versions)
+      if (typeof LocalDb !== 'undefined' && typeof LocalDb.importEntities === 'function') {
+        const storesToImport = { ...(parsed.localDbStores || {}) };
+        if (Array.isArray(d.pageVersions) && d.pageVersions.length > 0 && !storesToImport.page_versions) {
+          storesToImport.page_versions = d.pageVersions;
+        }
+        if (Object.keys(storesToImport).length > 0) {
+          await LocalDb.importEntities({ version: 3, stores: storesToImport }, { merge: true }).catch(() => {});
+        }
       }
 
       await setSafeLocal(localUpdates);
@@ -946,11 +1275,25 @@ const ExportImport = (function () {
 
   return {
     SCHEMA_ID,
+    BACKUP_META_KEY,
     buildWorkspaceExport,
     exportJSON,
     exportMarkdown,
+    exportPageMarkdown,
+    buildPageMarkdown,
+    formatHighlightsAsMarkdownQuotes,
+    buildHighlightsCSV,
+    exportCSV,
+    buildArchivalHTML,
+    exportArchivalHTML,
     exportText,
     exportXML,
+    getBackupMeta,
+    updateBackupMeta,
+    stampBackupCompleted,
+    snoozeBackupReminder,
+    setBackupReminderFrequency,
+    getBackupReminderStatus,
     downloadFile,
     escapeXML,
     handleImport,

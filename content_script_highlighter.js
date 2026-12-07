@@ -1722,9 +1722,22 @@
           shortLabel: 'Bookmark',
           shortcut: 'B',
           color: '#7c3aed',
-          icon: icons.bookmark || '🔖',
+          icon: icons.bookmark || '',
           onSelect: () => {
             this.showBookmarkDialog();
+          }
+        },
+        {
+          id: 'reader',
+          label: 'Reader View',
+          shortLabel: 'Reader',
+          shortcut: 'V',
+          color: '#0284c7',
+          icon: icons.reader || '',
+          onSelect: () => {
+            try {
+              chrome.runtime.sendMessage({ type: 'OPEN_READER_VIEW', url: window.location.href });
+            } catch (_) {}
           }
         }
       );
@@ -1739,34 +1752,35 @@
         ? PenaV2.getEffectiveCorner(cfg, hostKey)
         : (cfg.corner || 'bottom-right');
       const isLeft = effectiveCorner === 'bottom-left';
+      const uIcons = (typeof PenaV2 !== 'undefined' && PenaV2.FLOATING_ICONS?.PENA_UTIL_ICONS) || {};
 
       return [
         {
           id: 'pin-banner',
           label: 'Pin Banner',
           title: 'Pin Pena top banner on this site',
-          icon: '📌',
+          icon: uIcons.pin || '',
           active: false
         },
         {
           id: 'toggle-site-hl',
           label: this.isHighlighterDisabledOnSite ? 'Enable HL' : 'Disable HL',
           title: this.isHighlighterDisabledOnSite ? 'Enable Highlighter on This Site' : 'Disable Highlighter on This Site',
-          icon: this.isHighlighterDisabledOnSite ? '✅' : '🚫',
+          icon: this.isHighlighterDisabledOnSite ? (uIcons.check || '') : (uIcons.ban || ''),
           active: this.isHighlighterDisabledOnSite
         },
         {
           id: 'switch-side',
           label: isLeft ? 'Move Right' : 'Move Left',
           title: isLeft ? 'Switch floating button to bottom-right on this site' : 'Switch floating button to bottom-left on this site',
-          icon: '⇄',
+          icon: uIcons.swap || '',
           active: false
         },
         {
           id: 'disable-fab-site',
           label: 'Hide Here',
           title: 'Disable floating corner button on this site',
-          icon: '✕',
+          icon: uIcons.eyeOff || '',
           active: false
         }
       ];
@@ -2884,25 +2898,109 @@
           const layers = LayerManager.getAllLayers();
           const activeLayerId = LayerManager.getActiveLayerId();
 
-          // New Layer button
+          const openInlineLayerEditor = ({ placeholder, initialValue = '', submitLabel = 'Save', role = 'new-layer-input', onCommit }) => {
+            dropdown.querySelector('.exl-hl-inline-editor')?.remove();
+            const row = document.createElement('div');
+            row.className = 'exl-hl-inline-editor';
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.dataset.role = role;
+            input.placeholder = placeholder;
+            input.value = initialValue;
+            input.maxLength = 40;
+            const saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.dataset.action = 'inline-layer-commit';
+            saveBtn.textContent = submitLabel;
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'is-cancel';
+            cancelBtn.textContent = 'Cancel';
+
+            const closeEditor = () => row.remove();
+            const commit = async () => {
+              const trimmed = input.value.trim();
+              closeEditor();
+              if (trimmed) await onCommit(trimmed);
+            };
+            row.addEventListener('click', (ev) => ev.stopPropagation());
+            saveBtn.addEventListener('click', (ev) => { ev.stopPropagation(); commit(); });
+            cancelBtn.addEventListener('click', (ev) => { ev.stopPropagation(); closeEditor(); });
+            input.addEventListener('keydown', (ev) => {
+              ev.stopPropagation();
+              if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
+              else if (ev.key === 'Escape') { ev.preventDefault(); closeEditor(); }
+            });
+            row.append(input, saveBtn, cancelBtn);
+            dropdown.insertBefore(row, dropdown.firstChild?.nextSibling || null);
+            setTimeout(() => { input.focus(); input.select(); }, 0);
+          };
+
+          const showLayerUndoToast = (deletedLayer, snapshotStorage) => {
+            try {
+              document.getElementById('pena-layer-deleted-toast')?.remove();
+              const toast = document.createElement('div');
+              toast.id = 'pena-layer-deleted-toast';
+              toast.setAttribute('role', 'status');
+              toast.setAttribute('aria-live', 'polite');
+              toast.style.cssText = 'position:fixed;bottom:22px;right:22px;display:flex;align-items:center;gap:10px;background:rgba(19,23,36,0.96);color:#f8fafc;border:1px solid rgba(129,140,248,0.45);padding:10px 14px;border-radius:10px;font-size:12.5px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;box-shadow:0 12px 28px rgba(0,0,0,0.45);z-index:2147483647;';
+              const msg = document.createElement('span');
+              msg.textContent = `Deleted layer "${deletedLayer.name}".`;
+              const undoBtn = document.createElement('button');
+              undoBtn.type = 'button';
+              undoBtn.dataset.action = 'undo-delete-layer';
+              undoBtn.textContent = 'Undo';
+              undoBtn.style.cssText = 'background:#4f46e5;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;';
+              undoBtn.addEventListener('click', async () => {
+                toast.remove();
+                try {
+                  const recreated = await LayerManager.createLayer(deletedLayer.name);
+                  const newId = typeof recreated === 'string' ? recreated : recreated?.id;
+                  if (newId && snapshotStorage && Object.keys(snapshotStorage).length > 0) {
+                    const restoredPayload = {};
+                    for (const [k, v] of Object.entries(snapshotStorage)) {
+                      const remappedKey = k.replace(`_${deletedLayer.id}_`, `_${newId}_`);
+                      restoredPayload[remappedKey] = v;
+                    }
+                    await chrome.storage.local.set(restoredPayload);
+                  }
+                  renderLayerList();
+                  updateButtonText();
+                } catch (_) {}
+              });
+              toast.append(msg, undoBtn);
+              document.body.appendChild(toast);
+              setTimeout(() => { if (toast.isConnected) toast.remove(); }, 6500);
+            } catch (_) {}
+          };
+
+          // New Layer button (non-blocking inline dark-glass input)
           const newLayerBtn = document.createElement('div');
           newLayerBtn.className = 'exl-hl-layer-item exl-hl-new-layer';
           newLayerBtn.innerHTML = `<span class="exl-hl-layer-icon" aria-hidden="true">${BANNER_ICONS.plus}</span><span>New Layer</span>`;
-          newLayerBtn.addEventListener('click', async (e) => {
+          newLayerBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             if (typeof LayerManager === 'undefined' || !LayerManager.createLayer) {
               console.error('[HighlighterController] LayerManager.createLayer not available');
               return;
             }
-            const layerName = prompt('Enter layer name:');
-            if (layerName && layerName.trim()) {
-              try {
-                await LayerManager.createLayer(layerName.trim());
-                renderLayerList();
-              } catch (error) {
-                console.error('[HighlighterController] Error creating layer:', error);
+            openInlineLayerEditor({
+              placeholder: 'New layer name…',
+              submitLabel: 'Add',
+              role: 'new-layer-input',
+              onCommit: async (layerName) => {
+                try {
+                  await LayerManager.createLayer(layerName);
+                  renderLayerList();
+                  if (typeof PenaV2 !== 'undefined') {
+                    PenaV2.recordCapability?.('named-custom-layer');
+                    PenaV2.reward?.({ type: 'layer-created', title: `Layer "${layerName}" created` });
+                  }
+                } catch (error) {
+                  console.error('[HighlighterController] Error creating layer:', error);
+                }
               }
-            }
+            });
           });
           dropdown.appendChild(newLayerBtn);
 
@@ -2956,6 +3054,9 @@
                   
                   updateButtonText();
                   renderLayerList();
+                  if (typeof PenaV2 !== 'undefined') {
+                    PenaV2.recordCapability?.('multi-layer-flow');
+                  }
                 } catch (error) {
                   console.error('[HighlighterController] Error switching layer:', error);
                 }
@@ -2974,67 +3075,78 @@
               contextMenu.style.left = e.clientX + 'px';
               contextMenu.style.top = e.clientY + 'px';
 
-              // Rename option
+              // Rename option (non-blocking inline input)
               const renameOption = document.createElement('div');
               renameOption.className = 'exl-hl-layer-context-item';
               renameOption.innerHTML = `<span aria-hidden="true">${BANNER_ICONS.edit}</span><span>Rename</span>`;
-              renameOption.addEventListener('click', async (e) => {
-                e.stopPropagation();
+              renameOption.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                if (document.body.contains(contextMenu)) {
+                  document.body.removeChild(contextMenu);
+                }
                 if (typeof LayerManager === 'undefined' || !LayerManager.renameLayer) {
                   console.error('[HighlighterController] LayerManager.renameLayer not available');
                   return;
                 }
-                const newName = prompt('Enter new name:', layer.name);
-                if (newName && newName.trim() && newName.trim() !== layer.name) {
-                  try {
-                    await LayerManager.renameLayer(layer.id, newName.trim());
-                    updateButtonText();
-                    renderLayerList();
-                  } catch (error) {
-                    console.error('[HighlighterController] Error renaming layer:', error);
+                openInlineLayerEditor({
+                  placeholder: 'Rename layer…',
+                  initialValue: layer.name,
+                  submitLabel: 'Rename',
+                  role: 'rename-layer-input',
+                  onCommit: async (newName) => {
+                    if (newName === layer.name) return;
+                    try {
+                      await LayerManager.renameLayer(layer.id, newName);
+                      updateButtonText();
+                      renderLayerList();
+                      if (typeof PenaV2 !== 'undefined') {
+                        PenaV2.recordCapability?.('named-custom-layer');
+                      }
+                    } catch (error) {
+                      console.error('[HighlighterController] Error renaming layer:', error);
+                    }
                   }
-                }
-                if (document.body.contains(contextMenu)) {
-                  document.body.removeChild(contextMenu);
-                }
+                });
               });
               contextMenu.appendChild(renameOption);
 
-              // Delete option (if not last layer)
+              // Delete option (non-blocking with 6.5s Undo toast)
               if (typeof LayerManager !== 'undefined' && LayerManager.getLayerCount && 
                   typeof LayerManager.getLayerCount === 'function' && LayerManager.getLayerCount() > 1) {
                 const deleteOption = document.createElement('div');
                 deleteOption.className = 'exl-hl-layer-context-item exl-hl-layer-delete';
                 deleteOption.innerHTML = `<span aria-hidden="true">${BANNER_ICONS.trash}</span><span>Delete</span>`;
-                deleteOption.addEventListener('click', async (e) => {
-                  e.stopPropagation();
+                deleteOption.addEventListener('click', async (ev) => {
+                  ev.stopPropagation();
+                  if (document.body.contains(contextMenu)) {
+                    document.body.removeChild(contextMenu);
+                  }
                   if (typeof LayerManager === 'undefined' || !LayerManager.deleteLayer) {
                     console.error('[HighlighterController] LayerManager.deleteLayer not available');
                     return;
                   }
-                  if (confirm(`Delete layer "${layer.name}"? This will remove all highlights and notes in this layer.`)) {
-                    const wasActive = layer.id === activeLayerId;
-                    try {
-                      await LayerManager.deleteLayer(layer.id);
-                      
-                      if (wasActive) {
-                        // Refresh both highlighter and notes
-                        if (typeof Highlighter !== 'undefined' && Highlighter.switchLayer &&
-                            typeof StickyNotes !== 'undefined' && StickyNotes.switchLayer) {
-                          await Promise.all([
-                            Highlighter.switchLayer(),
-                            StickyNotes.switchLayer()
-                          ]);
-                        }
-                        updateButtonText();
-                      }
-                      renderLayerList();
-                    } catch (error) {
-                      console.error('[HighlighterController] Error deleting layer:', error);
+                  const wasActive = layer.id === activeLayerId;
+                  try {
+                    const allStorage = await chrome.storage.local.get(null).catch(() => ({}));
+                    const snapshotStorage = {};
+                    for (const [k, v] of Object.entries(allStorage || {})) {
+                      if (k.includes(`_${layer.id}_`)) snapshotStorage[k] = v;
                     }
-                  }
-                  if (document.body.contains(contextMenu)) {
-                    document.body.removeChild(contextMenu);
+                    await LayerManager.deleteLayer(layer.id);
+                    if (wasActive) {
+                      if (typeof Highlighter !== 'undefined' && Highlighter.switchLayer &&
+                          typeof StickyNotes !== 'undefined' && StickyNotes.switchLayer) {
+                        await Promise.all([
+                          Highlighter.switchLayer(),
+                          StickyNotes.switchLayer()
+                        ]);
+                      }
+                      updateButtonText();
+                    }
+                    renderLayerList();
+                    showLayerUndoToast(layer, snapshotStorage);
+                  } catch (error) {
+                    console.error('[HighlighterController] Error deleting layer:', error);
                   }
                 });
                 contextMenu.appendChild(deleteOption);
@@ -3133,7 +3245,8 @@
       header.className = 'exl-hl-modal-header';
       const title = document.createElement('h2');
       title.className = 'exl-hl-modal-title';
-      title.textContent = '🔖 Bookmark This Page';
+      title.style.cssText = 'display:flex;align-items:center;gap:8px;';
+      title.innerHTML = `${(typeof PenaV2 !== 'undefined' && PenaV2.UI_ICONS?.bookmark) || ''}<span>Bookmark This Page</span>`;
       header.appendChild(title);
 
       // Body
@@ -3183,11 +3296,42 @@
       newCollBtn.textContent = '+ New';
       newCollBtn.title = 'Create a new bookmark collection';
       newCollBtn.style.cssText = 'flex-shrink:0;height:36px;padding:0 12px;';
-      newCollBtn.addEventListener('click', async () => {
-        const name = prompt('New collection name:');
-        if (!name || !name.trim()) return;
-        const createdId = await BookmarkManager.createCollection(name.trim());
-        if (createdId) populateCollections(createdId);
+      newCollBtn.addEventListener('click', () => {
+        collGroup.querySelector('.exl-hl-inline-editor')?.remove();
+        const row = document.createElement('div');
+        row.className = 'exl-hl-inline-editor';
+        row.style.marginTop = '6px';
+        row.style.borderRadius = '8px';
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.placeholder = 'New collection name…';
+        inp.dataset.role = 'new-collection-input';
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.textContent = 'Create';
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'is-cancel';
+        cancelBtn.textContent = 'Cancel';
+        const commit = async () => {
+          const val = inp.value.trim();
+          row.remove();
+          if (!val) return;
+          const createdId = await BookmarkManager.createCollection(val);
+          if (createdId) {
+            populateCollections(createdId);
+            if (typeof PenaV2 !== 'undefined') PenaV2.recordCapability?.('collections-filed');
+          }
+        };
+        addBtn.addEventListener('click', commit);
+        cancelBtn.addEventListener('click', () => row.remove());
+        inp.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
+          else if (ev.key === 'Escape') { ev.preventDefault(); row.remove(); }
+        });
+        row.append(inp, addBtn, cancelBtn);
+        collGroup.appendChild(row);
+        setTimeout(() => inp.focus(), 0);
       });
       collRow.appendChild(collSelect);
       collRow.appendChild(newCollBtn);
@@ -3736,6 +3880,36 @@
               } else {
                 sendResponse({ success: !matchesLayer });
               }
+              return true;
+            }
+            if (request.action === 'updateHighlightTagsOnPage') {
+              const activeId = typeof LayerManager !== 'undefined' ? LayerManager.getActiveLayerId?.() : '';
+              const matchesLayer = !request.layerId || !activeId || request.layerId === activeId;
+              if (matchesLayer && typeof Highlighter !== 'undefined' && typeof Highlighter.updateHighlightTags === 'function' && request.highlightId) {
+                Highlighter.updateHighlightTags(request.highlightId, request.tags || []);
+                sendResponse({ success: true });
+              } else {
+                sendResponse({ success: !matchesLayer });
+              }
+              return true;
+            }
+            if (request.action === 'extractLiveArticle') {
+              (async () => {
+                try {
+                  if (typeof PenaV2 === 'undefined' || !PenaV2.ArticleExtractor) {
+                    sendResponse({ success: false, error: 'ArticleExtractor unavailable' });
+                    return;
+                  }
+                  const archiveSettings = PenaV2.getArchiveSettings ? await PenaV2.getArchiveSettings() : { excludedDomains: [] };
+                  const guard = PenaV2.SensitivePageGuard
+                    ? PenaV2.SensitivePageGuard.evaluatePage(window.location.href, document, archiveSettings.excludedDomains || [])
+                    : { sensitive: false };
+                  const snapshot = await PenaV2.ArticleExtractor.extractPage(document, window.location.href);
+                  sendResponse({ success: true, snapshot, guard });
+                } catch (err) {
+                  sendResponse({ success: false, error: err?.message || 'Extract failed' });
+                }
+              })();
               return true;
             }
             if (request.action === 'createStickyFromHighlightNote') {

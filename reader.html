@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en" data-pena-surface="reader" data-reader-theme="dark" data-reader-width="medium">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pena Reader</title>
+  <link rel="stylesheet" href="reader.css">
+</head>
+<body>
+  <header class="reader-topbar" data-ui-chrome="true">
+    <div class="reader-topbar-inner">
+      <div class="reader-brand">
+        <img src="icons/icon-48.png" alt="Pena" class="reader-brand-logo" width="24" height="24">
+        <span class="reader-brand-name">Pena Reader</span>
+        <span id="reader-mode-badge" class="reader-badge">Archive</span>
+      </div>
+
+      <div class="reader-controls" role="toolbar" aria-label="Reading typography and theme controls">
+        <div class="reader-seg-group" role="group" aria-label="Reading theme">
+          <button type="button" class="reader-seg-btn" data-reader-theme-btn="dark" aria-pressed="true">Dark</button>
+          <button type="button" class="reader-seg-btn" data-reader-theme-btn="light" aria-pressed="false">Light</button>
+          <button type="button" class="reader-seg-btn" data-reader-theme-btn="sepia" aria-pressed="false">Sepia</button>
+        </div>
+
+        <div class="reader-seg-group" role="group" aria-label="Column width">
+          <button type="button" class="reader-seg-btn" data-reader-width-btn="narrow" aria-pressed="false" title="Narrow column (620px)">S</button>
+          <button type="button" class="reader-seg-btn" data-reader-width-btn="medium" aria-pressed="true" title="Medium column (740px)">M</button>
+          <button type="button" class="reader-seg-btn" data-reader-width-btn="wide" aria-pressed="false" title="Wide column (900px)">L</button>
+        </div>
+
+        <div class="reader-seg-group" role="group" aria-label="Font size">
+          <button type="button" id="reader-font-dec" class="reader-seg-btn" title="Decrease font size" aria-label="Decrease font size">A-</button>
+          <span id="reader-font-size-val" class="reader-seg-readout">17</span>
+          <button type="button" id="reader-font-inc" class="reader-seg-btn" title="Increase font size" aria-label="Increase font size">A+</button>
+        </div>
+
+        <button type="button" id="reader-lh-toggle" class="reader-action-btn" title="Cycle line spacing">Line 1.72</button>
+      </div>
+
+      <div class="reader-actions">
+        <button type="button" id="reader-save-snapshot-btn" class="reader-action-btn reader-action-primary hidden" title="Save clean offline snapshot to local archive">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          <span>Save Snapshot</span>
+        </button>
+        <button type="button" id="reader-export-md-btn" class="reader-action-btn hidden" title="Export page highlights and summary as Markdown">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Markdown</span>
+        </button>
+        <button type="button" id="reader-export-html-btn" class="reader-action-btn hidden" title="Export self-contained archival HTML">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <span>Archival HTML</span>
+        </button>
+        <button type="button" id="reader-library-btn" class="reader-action-btn" title="Browse all saved offline copies">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span>Saved Copies</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="reader-sensitive-banner" class="reader-sensitive-banner hidden" data-ui-chrome="true" role="status" aria-live="polite">
+    <div class="reader-sensitive-inner">
+      <div class="reader-sensitive-text">
+        <strong>Sensitive page detected:</strong>
+        <span id="reader-sensitive-reason">Auto-archiving is skipped on login, banking, webmail, and checkout pages for your privacy.</span>
+      </div>
+      <div class="reader-sensitive-actions">
+        <button type="button" id="reader-confirm-sensitive-save" class="reader-action-btn reader-action-primary">Save Anyway</button>
+        <button type="button" id="reader-dismiss-sensitive-save" class="reader-action-btn">Dismiss</button>
+      </div>
+    </div>
+  </div>
+
+  <main id="reader-main" class="reader-main">
+    <!-- Empty / Archive Library View -->
+    <section id="reader-library-view" class="reader-library hidden" data-ui-chrome="true">
+      <div class="reader-library-header">
+        <div>
+          <h1>Saved Offline Copies</h1>
+          <p class="reader-muted">Local article snapshots stored in IndexedDB. Readable anytime—even offline or if the live page changes or disappears.</p>
+        </div>
+        <div class="reader-library-search-wrap">
+          <input type="search" id="reader-library-search" class="reader-search-input" placeholder="Filter saved pages by title or domain…" aria-label="Filter saved pages">
+        </div>
+      </div>
+      <div id="reader-library-list" class="reader-library-list"></div>
+    </section>
+
+    <!-- Reader Article View -->
+    <div id="reader-workspace" class="reader-workspace hidden">
+      <div class="reader-article-column">
+        <section id="reader-provenance" class="reader-provenance" data-ui-chrome="true">
+          <div class="reader-prov-row">
+            <div class="reader-prov-meta">
+              <a id="reader-source-link" class="reader-source-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+              <span class="reader-prov-sep">·</span>
+              <span id="reader-captured-at" class="reader-muted"></span>
+              <span class="reader-prov-sep">·</span>
+              <code id="reader-content-hash" class="reader-hash-pill" title="SHA-256 content fingerprint"></code>
+            </div>
+            <div class="reader-prov-controls">
+              <label class="reader-version-wrap hidden" id="reader-version-wrap">
+                <span class="reader-muted">Version</span>
+                <select id="reader-version-select" class="reader-select" aria-label="Select saved page version"></select>
+              </label>
+              <button type="button" id="reader-compare-btn" class="reader-action-btn hidden">Compare Versions</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="reader-diff-panel" class="reader-diff-panel hidden" data-ui-chrome="true" aria-label="Version comparison">
+          <div class="reader-diff-header">
+            <div class="reader-diff-title-group">
+              <strong>Version Diff</strong>
+              <span id="reader-diff-stats" class="reader-muted"></span>
+            </div>
+            <div class="reader-diff-selectors">
+              <select id="reader-diff-from" class="reader-select" aria-label="Base version"></select>
+              <span class="reader-muted">→</span>
+              <select id="reader-diff-to" class="reader-select" aria-label="Target version"></select>
+              <button type="button" id="reader-diff-close" class="reader-action-btn">Close Diff</button>
+            </div>
+          </div>
+          <div id="reader-diff-body" class="reader-diff-body"></div>
+        </section>
+
+        <section id="reader-summary-card" class="reader-summary-card" data-ui-chrome="true">
+          <div class="reader-summary-head">
+            <span class="reader-summary-label">Page Summary Note</span>
+            <span id="reader-summary-status" class="reader-muted"></span>
+          </div>
+          <textarea id="reader-summary-input" class="reader-summary-input" rows="2" placeholder="Jot down key takeaways for this page (included in Markdown & Archival HTML exports)…"></textarea>
+        </section>
+
+        <article class="reader-article-shell">
+          <header id="reader-article-header" class="reader-article-header">
+            <h1 id="reader-title" class="reader-title"></h1>
+            <div id="reader-meta-sub" class="reader-meta-sub"></div>
+          </header>
+          <div id="reader-article" class="reader-article" tabindex="-1"></div>
+        </article>
+      </div>
+
+      <aside id="reader-highlights-drawer" class="reader-sidebar" data-ui-chrome="true" aria-label="Page highlights">
+        <div class="reader-sidebar-head">
+          <h2>Highlights</h2>
+          <span id="reader-hl-count" class="reader-badge">0</span>
+        </div>
+        <p class="reader-sidebar-hint">Select any text in the saved copy to highlight, tag, or annotate. Changes sync to your Pena library.</p>
+        <div id="reader-highlights-list" class="reader-highlights-list"></div>
+      </aside>
+    </div>
+  </main>
+
+  <div id="reader-toast" class="reader-toast hidden" role="status" aria-live="polite" data-ui-chrome="true"></div>
+
+  <script src="lib/DOMPurify.min.js"></script>
+  <script src="shared/v2-constants.js"></script>
+  <script src="shared/reward-styles.js"></script>
+  <script src="shared/reward-catalogue.js"></script>
+  <script src="shared/reward-controller.js"></script>
+  <script src="shared/highlighter-overlay.js"></script>
+  <script src="modules/localDb.js"></script>
+  <script src="modules/anchorEngine.js"></script>
+  <script src="modules/passageDiff.js"></script>
+  <script src="utils/storage.js"></script>
+  <script src="utils/export-import.js"></script>
+  <script src="reader.js"></script>
+</body>
+</html>

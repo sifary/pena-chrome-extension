@@ -90,6 +90,202 @@
     stamp: 'Quick-Stamp'
   };
 
+  const COLOR_MEANINGS_KEY = 'exl_color_meanings';
+  const DEFAULT_COLOR_MEANINGS = {
+    amber: 'Key Idea',
+    emerald: 'Evidence',
+    sky: 'Definition',
+    violet: 'Reference',
+    rose: 'Question',
+    slate: 'Action'
+  };
+
+  const ARCHIVE_SETTINGS_KEY = 'exl_archive_settings';
+  const DEFAULT_ARCHIVE_SETTINGS = {
+    autoSaveOnHighlight: true,
+    includeThumbnail: false,
+    retentionDays: 0, // 0 = Keep Forever, 90, 30
+    excludedDomains: []
+  };
+
+  const READER_PREFS_KEY = 'exl_reader_prefs';
+  const DEFAULT_READER_PREFS = {
+    theme: 'dark',     // 'light' | 'dark' | 'sepia'
+    width: 'medium',   // 'narrow' | 'medium' | 'wide'
+    fontSize: 17,
+    lineHeight: 1.72
+  };
+
+  function normalizeTags(raw) {
+    let list = [];
+    if (Array.isArray(raw)) {
+      list = raw;
+    } else if (typeof raw === 'string') {
+      list = raw.split(/[,\s]+/);
+    }
+    const seen = new Set();
+    const out = [];
+    for (const item of list) {
+      const cleaned = String(item || '')
+        .trim()
+        .toLowerCase()
+        .replace(/^#+/, '')
+        .replace(/[^a-z0-9_-]/g, '')
+        .slice(0, 24);
+      if (cleaned && !seen.has(cleaned)) {
+        seen.add(cleaned);
+        out.push(cleaned);
+        if (out.length >= 8) break;
+      }
+    }
+    return out;
+  }
+
+  function sanitizeColorMeanings(raw) {
+    const merged = { ...DEFAULT_COLOR_MEANINGS };
+    if (raw && typeof raw === 'object') {
+      for (const c of V2_COLORS) {
+        if (typeof raw[c.key] === 'string') {
+          const v = raw[c.key].trim().slice(0, 28);
+          if (v) merged[c.key] = v;
+        }
+      }
+    }
+    return merged;
+  }
+
+  function getColorMeanings() {
+    return new Promise((resolve) => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+          chrome.storage.sync.get([COLOR_MEANINGS_KEY], (res) => {
+            if (chrome.runtime && chrome.runtime.lastError) {
+              resolve({ ...DEFAULT_COLOR_MEANINGS });
+              return;
+            }
+            resolve(sanitizeColorMeanings(res?.[COLOR_MEANINGS_KEY]));
+          });
+          return;
+        }
+      } catch (_) {}
+      resolve({ ...DEFAULT_COLOR_MEANINGS });
+    });
+  }
+
+  function saveColorMeanings(map) {
+    const clean = sanitizeColorMeanings(map);
+    return new Promise((resolve) => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+          chrome.storage.sync.set({ [COLOR_MEANINGS_KEY]: clean }, () => {
+            resolve(!chrome.runtime?.lastError);
+          });
+          return;
+        }
+      } catch (_) {}
+      resolve(false);
+    });
+  }
+
+  function getColorMeaningLabel(colorKeyOrId, meaningsMap) {
+    const key = normalizeColorIdToKey(colorKeyOrId);
+    const map = meaningsMap || DEFAULT_COLOR_MEANINGS;
+    return (map && map[key]) || DEFAULT_COLOR_MEANINGS[key] || V2_COLOR_MAP[key]?.label || 'Highlight';
+  }
+
+  function getColorTooltip(colorKeyOrId, meaningsMap) {
+    const key = normalizeColorIdToKey(colorKeyOrId);
+    const base = V2_COLOR_MAP[key]?.label || key;
+    const meaning = getColorMeaningLabel(key, meaningsMap);
+    return meaning && meaning.toLowerCase() !== base.toLowerCase() ? `${base} — ${meaning}` : base;
+  }
+
+  function getArchiveSettings() {
+    return new Promise((resolve) => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+          chrome.storage.sync.get([ARCHIVE_SETTINGS_KEY, 'exl_archive_excluded_domains'], (res) => {
+            if (chrome.runtime && chrome.runtime.lastError) {
+              resolve({ ...DEFAULT_ARCHIVE_SETTINGS });
+              return;
+            }
+            const stored = (res && res[ARCHIVE_SETTINGS_KEY]) || {};
+            const extraExcluded = Array.isArray(res?.exl_archive_excluded_domains)
+              ? res.exl_archive_excluded_domains
+              : [];
+            const mergedExcluded = Array.from(new Set([
+              ...(Array.isArray(stored.excludedDomains) ? stored.excludedDomains : []),
+              ...extraExcluded
+            ].map((d) => String(d || '').trim().toLowerCase()).filter(Boolean)));
+            resolve({
+              ...DEFAULT_ARCHIVE_SETTINGS,
+              ...stored,
+              excludedDomains: mergedExcluded
+            });
+          });
+          return;
+        }
+      } catch (_) {}
+      resolve({ ...DEFAULT_ARCHIVE_SETTINGS });
+    });
+  }
+
+  function saveArchiveSettings(patch) {
+    return getArchiveSettings().then((curr) => {
+      const next = { ...curr, ...(patch || {}) };
+      next.excludedDomains = Array.from(new Set(
+        (Array.isArray(next.excludedDomains) ? next.excludedDomains : [])
+          .map((d) => String(d || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''))
+          .filter(Boolean)
+      ));
+      return new Promise((resolve) => {
+        try {
+          if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+            chrome.storage.sync.set({
+              [ARCHIVE_SETTINGS_KEY]: next,
+              exl_archive_excluded_domains: next.excludedDomains
+            }, () => resolve(!chrome.runtime?.lastError));
+            return;
+          }
+        } catch (_) {}
+        resolve(false);
+      });
+    });
+  }
+
+  function getReaderPrefs() {
+    return new Promise((resolve) => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+          chrome.storage.sync.get([READER_PREFS_KEY], (res) => {
+            if (chrome.runtime && chrome.runtime.lastError) {
+              resolve({ ...DEFAULT_READER_PREFS });
+              return;
+            }
+            resolve({ ...DEFAULT_READER_PREFS, ...(res?.[READER_PREFS_KEY] || {}) });
+          });
+          return;
+        }
+      } catch (_) {}
+      resolve({ ...DEFAULT_READER_PREFS });
+    });
+  }
+
+  function saveReaderPrefs(patch) {
+    return getReaderPrefs().then((curr) => {
+      const next = { ...curr, ...(patch || {}) };
+      return new Promise((resolve) => {
+        try {
+          if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+            chrome.storage.sync.set({ [READER_PREFS_KEY]: next }, () => resolve(!chrome.runtime?.lastError));
+            return;
+          }
+        } catch (_) {}
+        resolve(false);
+      });
+    });
+  }
+
   function colorKeyToPenaId(colorKey) {
     const entry = V2_COLOR_MAP[colorKey];
     return entry ? entry.colorId : 4;
@@ -169,4 +365,20 @@
   PenaV2.normalizeColorIdToKey = normalizeColorIdToKey;
   PenaV2.getPopupBarPrefs = getPopupBarPrefs;
   PenaV2.savePopupBarPrefs = savePopupBarPrefs;
+  PenaV2.COLOR_MEANINGS_KEY = COLOR_MEANINGS_KEY;
+  PenaV2.DEFAULT_COLOR_MEANINGS = DEFAULT_COLOR_MEANINGS;
+  PenaV2.normalizeTags = normalizeTags;
+  PenaV2.sanitizeColorMeanings = sanitizeColorMeanings;
+  PenaV2.getColorMeanings = getColorMeanings;
+  PenaV2.saveColorMeanings = saveColorMeanings;
+  PenaV2.getColorMeaningLabel = getColorMeaningLabel;
+  PenaV2.getColorTooltip = getColorTooltip;
+  PenaV2.ARCHIVE_SETTINGS_KEY = ARCHIVE_SETTINGS_KEY;
+  PenaV2.DEFAULT_ARCHIVE_SETTINGS = DEFAULT_ARCHIVE_SETTINGS;
+  PenaV2.getArchiveSettings = getArchiveSettings;
+  PenaV2.saveArchiveSettings = saveArchiveSettings;
+  PenaV2.READER_PREFS_KEY = READER_PREFS_KEY;
+  PenaV2.DEFAULT_READER_PREFS = DEFAULT_READER_PREFS;
+  PenaV2.getReaderPrefs = getReaderPrefs;
+  PenaV2.saveReaderPrefs = saveReaderPrefs;
 })(typeof window !== 'undefined' ? window : self);

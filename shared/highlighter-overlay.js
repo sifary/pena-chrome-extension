@@ -157,18 +157,17 @@
       max-width: none; max-height: none;
       pointer-events: none;
       z-index: 2147483647;
-      will-change: transform;
     }
     .ext-popover:not(:popover-open).uses-popover,
     .ext-popover.is-hidden-fallback { display: none; }
 
     .glass-surface {
-      background: rgba(18, 18, 22, 0.92);
-      backdrop-filter: blur(18px) saturate(140%);
-      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      background: rgba(18, 22, 34, 0.92);
+      backdrop-filter: blur(16px) saturate(140%);
+      -webkit-backdrop-filter: blur(16px) saturate(140%);
       border: 1px solid rgba(255, 255, 255, 0.14);
       box-shadow: 0 18px 42px -10px rgba(0,0,0,0.52), 0 4px 12px -2px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.08);
-      color: #f4f4f5;
+      color: #f8fafc;
       pointer-events: auto;
     }
 
@@ -180,7 +179,7 @@
       border-radius: 50%;
       cursor: pointer;
       background: var(--swatch);
-      transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms ease;
+      transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
       box-shadow: inset 0 1px 1px rgba(255,255,255,0.35), 0 1px 3px rgba(0,0,0,0.35);
       flex-shrink: 0;
     }
@@ -190,7 +189,18 @@
     }
     .swatch-btn.is-active {
       transform: scale(1.12);
-      box-shadow: 0 0 0 2px #121216, 0 0 0 3.6px #ffffff;
+      box-shadow: 0 0 0 2px #131724, 0 0 0 3.6px #ffffff;
+    }
+    .swatch-btn:focus-visible,
+    .radial-swatch:focus-visible,
+    .icon-btn:focus-visible,
+    .censor-chip:focus-visible,
+    .n-btn:focus-visible,
+    .stamp-btn:focus-visible,
+    .diff-pill-btn:focus-visible,
+    .tag-chip-rm:focus-visible {
+      outline: 2px solid #818cf8;
+      outline-offset: 2px;
     }
 
     .icon-btn {
@@ -254,18 +264,89 @@
       padding: 8px 10px; outline: none;
     }
     .note-ta::placeholder { color: #71717a; }
-    .note-ta:focus { border-color: rgba(255,255,255,0.34); background: rgba(255,255,255,0.09); }
+    .note-ta:focus { border-color: #818cf8; background: rgba(255,255,255,0.09); }
+    .note-ta:focus-visible,
+    .tag-input:focus-visible { outline: 2px solid #818cf8; outline-offset: 1px; }
+    .note-tags-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.04);
+    }
+    .tag-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.24);
+      color: #c7d2fe;
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+    .tag-chip-rm {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #c7d2fe;
+      cursor: pointer;
+      padding: 0;
+      font-size: 11px;
+      line-height: 1;
+    }
+    .tag-input {
+      flex: 1;
+      min-width: 72px;
+      border: none;
+      background: transparent;
+      color: #f8fafc;
+      font-family: inherit;
+      font-size: 11.5px;
+      padding: 2px 4px;
+      outline: none;
+    }
+    .tag-input::placeholder { color: #94a3b8; }
+    .diff-drift-pill {
+      margin-top: 7px;
+      padding: 5px 8px;
+      border-radius: 9px;
+      background: rgba(251, 191, 36, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.32);
+      color: #fde68a;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .diff-pill-btn {
+      appearance: none;
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      background: rgba(251, 191, 36, 0.22);
+      color: #fef3c7;
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .diff-pill-btn:hover { background: rgba(251, 191, 36, 0.34); }
     .note-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .note-hint { font-size: 10.5px; color: #71717a; }
+    .note-hint { font-size: 10.5px; color: #94a3b8; }
     .note-btns { display: inline-flex; gap: 6px; }
     .n-btn {
       appearance: none; border: none; font-family: inherit;
       font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 8px; cursor: pointer;
     }
-    .n-btn.sec { background: rgba(255,255,255,0.08); color: #d4d4d8; }
+    .n-btn.sec { background: rgba(255,255,255,0.08); color: #cbd5e1; }
     .n-btn.sec:hover { background: rgba(255,255,255,0.15); color: #fff; }
-    .n-btn.pri { background: #ffffff; color: #09090b; }
-    .n-btn.pri:hover { background: #e4e4e7; }
+    .n-btn.pri { background: #6366f1; color: #ffffff; }
+    .n-btn.pri:hover { background: #4f46e5; }
 
     /* 1. Morphing Pill */
     .pill-shell {
@@ -274,23 +355,29 @@
       padding: 6px 8px;
       opacity: 0;
       transform: translate3d(0, 5px, 0) scale(0.94);
-      transition: opacity 90ms ease, transform 90ms ease, border-radius 220ms cubic-bezier(0.16, 1, 0.3, 1), padding 220ms cubic-bezier(0.16, 1, 0.3, 1);
+      transition: opacity 90ms ease, transform 90ms ease;
     }
     .pill-shell.is-visible {
       opacity: 1;
       transform: translate3d(0, 0, 0) scale(1);
-      transition: opacity 145ms cubic-bezier(0.16, 1, 0.3, 1), transform 145ms cubic-bezier(0.16, 1, 0.3, 1), border-radius 220ms cubic-bezier(0.16, 1, 0.3, 1), padding 220ms cubic-bezier(0.16, 1, 0.3, 1);
+      transition: opacity 145ms cubic-bezier(0.16, 1, 0.3, 1), transform 145ms cubic-bezier(0.16, 1, 0.3, 1);
     }
     .pill-shell.is-tall { border-radius: 16px; padding: 8px 11px; }
-    .pill-shell.is-expanded { border-radius: 16px; padding: 10px 12px; width: 284px; }
+    .pill-shell.is-expanded { border-radius: 16px; padding: 10px 12px; width: 288px; }
     .pill-row { display: flex; align-items: center; gap: 6px; }
     .pill-swatches { display: flex; align-items: center; gap: 7px; padding: 0 3px; }
     .pill-note-wrap {
-      overflow: hidden; max-height: 0; opacity: 0; margin-top: 0;
-      transition: max-height 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 160ms ease, margin-top 180ms ease;
+      display: none;
+      opacity: 0;
+      transform: translate3d(0, -4px, 0);
+      transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
     }
     .pill-shell.is-expanded .pill-note-wrap {
-      max-height: 220px; opacity: 1; margin-top: 10px; padding-top: 10px;
+      display: block;
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+      margin-top: 10px;
+      padding-top: 10px;
       border-top: 1px solid rgba(255,255,255,0.1);
     }
     .pill-note-preview {
@@ -338,7 +425,7 @@
       background: var(--swatch); cursor: pointer; pointer-events: auto; padding: 0;
       opacity: 0; transform: translate3d(-50%,-50%,0) scale(0.25);
       box-shadow: 0 6px 16px rgba(0,0,0,0.38), inset 0 1px 1px rgba(255,255,255,0.4);
-      transition: transform 210ms cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0ms), opacity 150ms ease var(--delay, 0ms), box-shadow 130ms ease;
+      transition: transform 210ms cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0ms), opacity 150ms ease var(--delay, 0ms);
     }
     .radial-stage.is-visible .radial-swatch {
       opacity: 1;
@@ -384,7 +471,7 @@
     .rail-pill { border-radius: 999px; padding: 9px 6px; display: flex; flex-direction: column; align-items: center; gap: 7px; }
     .rail-connector {
       position: fixed; top: 0; left: 0; height: 2px; pointer-events: none; border-radius: 99px; opacity: 0;
-      transition: opacity 160ms ease, transform 220ms cubic-bezier(0.16, 1, 0.3, 1), width 220ms cubic-bezier(0.16, 1, 0.3, 1);
+      transition: opacity 160ms ease, transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
     }
     .rail-connector.is-visible { opacity: 1; }
     .rail-connector-dot {
@@ -452,19 +539,33 @@
       font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
       color: #a1a1aa; margin-bottom: 3px;
     }
+
+    @media (prefers-reduced-motion: reduce) {
+      .swatch-btn, .icon-btn, .pill-shell, .pill-note-wrap, .radial-stage, .radial-ring,
+      .radial-swatch, .radial-dock, .radial-note-drawer, .ext-popover.is-rail-gliding,
+      .rail-wrap, .rail-connector, .rail-censor-card, .rail-note-card, .stamp-toast, .hover-card {
+        transition: opacity 120ms ease !important;
+      }
+      .pill-shell, .radial-stage, .rail-wrap, .stamp-toast, .hover-card {
+        transform: none !important;
+      }
+    }
   `;
 
   class HighlighterOverlay {
-    constructor({ engine, articleEl = null, onUserHighlight = null, onToast = null, onStampColorSync = null, onConvertToSticky = null }) {
+    constructor({ engine, articleEl = null, onUserHighlight = null, onToast = null, onStampColorSync = null, onConvertToSticky = null, onCompareChanges = null }) {
       this.engine = engine;
       this.articleEl = articleEl;
       this.onUserHighlight = onUserHighlight;
       this.onToast = onToast;
       this.onStampColorSync = onStampColorSync;
       this.onConvertToSticky = onConvertToSticky;
+      this.onCompareChanges = onCompareChanges;
 
       this.mode = 'pill';
       this.activeStampColor = 'amber';
+      this.colorMeanings = { ...(PenaV2.DEFAULT_COLOR_MEANINGS || {}) };
+      this.draftTags = [];
       this.isOpen = false;
       this.isNoteOpen = false;
       this.session = null;
@@ -475,6 +576,41 @@
 
       this._mountShadow();
       this._bindEvents();
+      this._loadColorMeanings();
+    }
+
+    async _loadColorMeanings() {
+      try {
+        if (typeof PenaV2.getColorMeanings === 'function') {
+          this.colorMeanings = await PenaV2.getColorMeanings();
+        }
+        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
+          chrome.storage.onChanged.addListener((changes, area) => {
+            if (area === 'sync' && changes[PenaV2.COLOR_MEANINGS_KEY || 'exl_color_meanings']) {
+              this.colorMeanings = PenaV2.sanitizeColorMeanings
+                ? PenaV2.sanitizeColorMeanings(changes[PenaV2.COLOR_MEANINGS_KEY || 'exl_color_meanings'].newValue)
+                : { ...(PenaV2.DEFAULT_COLOR_MEANINGS || {}) };
+              if (this.isOpen) {
+                this._render();
+                this.popoverEl.firstElementChild?.classList.add('is-visible');
+              }
+            }
+          });
+        }
+      } catch (_) {}
+    }
+
+    setColorMeanings(map) {
+      this.colorMeanings = PenaV2.sanitizeColorMeanings
+        ? PenaV2.sanitizeColorMeanings(map)
+        : { ...(PenaV2.DEFAULT_COLOR_MEANINGS || {}), ...(map || {}) };
+    }
+
+    _colorTitle(color) {
+      if (typeof PenaV2.getColorTooltip === 'function') {
+        return PenaV2.getColorTooltip(color.key, this.colorMeanings);
+      }
+      return color.label;
     }
 
     _mountShadow() {
@@ -595,10 +731,27 @@
         else if (act === 'cancel-note') this._closeNote();
         else if (act === 'copy') this._copy(btn);
         else if (act === 'delete' || act === 'undo') this._delete();
+        else if (act === 'remove-tag') this._removeDraftTag(btn.dataset.tag);
+        else if (act === 'compare-diff') this._compareChanges();
       });
 
       this.popoverEl.addEventListener('keydown', (e) => {
+        if (e.target.classList.contains('tag-input')) {
+          e.stopPropagation();
+          if (e.key === 'Enter' || e.key === ',') {
+            e.preventDefault();
+            this._commitDraftTagInput(e.target);
+          } else if (e.key === 'Backspace' && !e.target.value && this.draftTags.length > 0) {
+            this.draftTags.pop();
+            this._syncTagChipsDOM();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            this._closeNote();
+          }
+          return;
+        }
         if (!e.target.classList.contains('note-ta')) return;
+        e.stopPropagation();
         if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
           e.preventDefault();
           this._saveNote();
@@ -732,18 +885,42 @@
       `;
     }
 
-    _noteHTML(activeColorKey, noteText, isEdit = false) {
+    _driftPillHTML(rec) {
+      if (!rec || rec.anchorStatus !== 'changed') return '';
+      const dateStr = rec.timestamp ? new Date(rec.timestamp).toLocaleDateString() : 'capture';
+      return `
+        <div class="diff-drift-pill">
+          <span>Passage changed since ${this._esc(dateStr)}</span>
+          <button type="button" class="diff-pill-btn" data-action="compare-diff">Compare</button>
+        </div>
+      `;
+    }
+
+    _renderTagChipsMarkup(tags) {
+      return (tags || []).map((t) =>
+        `<span class="tag-chip">#${this._esc(t)}<button type="button" class="tag-chip-rm" data-action="remove-tag" data-tag="${this._esc(t)}" aria-label="Remove tag ${this._esc(t)}">×</button></span>`
+      ).join('');
+    }
+
+    _noteHTML(activeColorKey, noteText, isEdit = false, tags = []) {
       const c = COLOR_MAP[activeColorKey || this.activeStampColor] || COLORS[0];
+      const meaning = typeof PenaV2.getColorMeaningLabel === 'function'
+        ? PenaV2.getColorMeaningLabel(c.key, this.colorMeanings)
+        : c.label;
       return `
         <div class="note-composer">
           <div class="note-head">
             <span class="note-head-l">
               <span class="note-color-dot" style="background:${c.swatch};"></span>
-              <span>${noteText ? 'Edit Note' : 'Add Note'}</span>
+              <span>${noteText ? 'Edit Note' : 'Add Note'} · ${this._esc(meaning)}</span>
             </span>
             <span class="note-hint">⌘/Ctrl + Enter</span>
           </div>
           <textarea class="note-ta" placeholder="Jot down a quick thought...">${this._esc(noteText || '')}</textarea>
+          <div class="note-tags-row" data-role="tag-row">
+            ${this._renderTagChipsMarkup(tags)}
+            <input type="text" class="tag-input" placeholder="+ #tag (Enter)" aria-label="Add highlight tag">
+          </div>
           <div class="note-foot">
             <span class="note-hint">Esc to cancel</span>
             <div class="note-btns">
@@ -756,6 +933,53 @@
       `;
     }
 
+    _syncTagChipsDOM() {
+      const row = this.popoverEl.querySelector('[data-role="tag-row"]');
+      if (!row) return;
+      const input = row.querySelector('.tag-input');
+      const val = input ? input.value : '';
+      row.innerHTML = `${this._renderTagChipsMarkup(this.draftTags)}<input type="text" class="tag-input" placeholder="+ #tag (Enter)" aria-label="Add highlight tag">`;
+      const newInput = row.querySelector('.tag-input');
+      if (newInput) {
+        newInput.value = val;
+        newInput.focus();
+      }
+    }
+
+    _commitDraftTagInput(inputEl) {
+      if (!inputEl) return;
+      const added = PenaV2.normalizeTags ? PenaV2.normalizeTags(inputEl.value) : [];
+      if (added.length) {
+        this.draftTags = PenaV2.normalizeTags([...this.draftTags, ...added]);
+        inputEl.value = '';
+        this._syncTagChipsDOM();
+      }
+    }
+
+    _removeDraftTag(tag) {
+      this.draftTags = (this.draftTags || []).filter((t) => t !== tag);
+      this._syncTagChipsDOM();
+    }
+
+    _compareChanges() {
+      if (!this.session?.recordId) return;
+      const rec = this.engine.getById ? this.engine.getById(this.session.recordId) : null;
+      if (!rec) return;
+      if (typeof this.onCompareChanges === 'function') {
+        this.onCompareChanges(rec);
+        this.hide(true);
+        return;
+      }
+      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+        chrome.runtime.sendMessage({
+          type: 'OPEN_SIDEPANEL',
+          tab: 'highlights',
+          payload: { compareHighlightId: rec.id }
+        }).catch(() => {});
+        this.hide(true);
+      }
+    }
+
     _render() {
       if (!this.session) return;
       const rec = this.session.recordId ? this.engine.getById(this.session.recordId) : null;
@@ -765,23 +989,29 @@
       const isCensor = Boolean(rec && rec.intent === 'censor');
       const censorMode = (rec && rec.censorMode) || 'blur';
       const noteText = rec ? rec.note : '';
+      const recTags = Array.isArray(rec?.tags) ? rec.tags : [];
+      if (!this.isNoteOpen) {
+        this.draftTags = [...recTags];
+      }
+      const driftHtml = this._driftPillHTML(rec);
 
       if (this.mode === 'pill') {
-        const dots = COLORS.map((c) => `<button type="button" class="swatch-btn ${!isCensor && activeColorKey === c.key ? 'is-active' : ''}" data-action="color" data-color="${c.key}" title="${c.label}" style="--swatch:${c.swatch};--glow:${c.glow};"></button>`).join('');
+        const dots = COLORS.map((c) => `<button type="button" class="swatch-btn ${!isCensor && activeColorKey === c.key ? 'is-active' : ''}" data-action="color" data-color="${c.key}" title="${this._esc(this._colorTitle(c))}" style="--swatch:${c.swatch};--glow:${c.glow};"></button>`).join('');
         this.popoverEl.innerHTML = `
-          <div class="pill-shell glass-surface ${this.isNoteOpen ? 'is-expanded' : (isCensor || hasNote ? 'is-tall' : '')}">
+          <div class="pill-shell glass-surface ${this.isNoteOpen ? 'is-expanded' : (isCensor || hasNote || driftHtml ? 'is-tall' : '')}">
             <div class="pill-row">
               <div class="pill-swatches">${dots}</div>
               <span class="v-div"></span>
               <button type="button" class="icon-btn ${isCensor ? 'is-active-mode' : ''}" data-action="censor" title="Blur / Solid Censor Text">${ICONS.censor}</button>
-              <button type="button" class="icon-btn ${this.isNoteOpen ? 'is-active' : ''}" data-action="toggle-note" title="Add/Edit Note">${ICONS.note}${hasNote ? '<span class="note-dot"></span>' : ''}</button>
+              <button type="button" class="icon-btn ${this.isNoteOpen ? 'is-active' : ''}" data-action="toggle-note" title="Add/Edit Note & Tags">${ICONS.note}${(hasNote || recTags.length) ? '<span class="note-dot"></span>' : ''}</button>
               ${hasNote ? `<button type="button" class="icon-btn" data-action="to-sticky" title="Create Sticky Note from this highlight note">${ICONS.sticky}</button>` : ''}
               <button type="button" class="icon-btn" data-action="copy" title="Copy">${ICONS.copy}</button>
               ${isEdit ? `<button type="button" class="icon-btn is-danger" data-action="delete" title="Delete">${ICONS.trash}</button>` : ''}
             </div>
             ${isCensor ? this._censorBarHTML(censorMode) : ''}
+            ${driftHtml}
             ${hasNote && !this.isNoteOpen ? `<div class="pill-note-preview" style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><span data-action="toggle-note" style="flex:1;cursor:pointer;">“${this._esc(noteText)}”</span><button type="button" class="icon-btn" data-action="to-sticky" style="width:24px;height:24px;flex-shrink:0;" title="Create Sticky Note from this highlight note">${ICONS.sticky}</button></div>` : ''}
-            <div class="pill-note-wrap">${this._noteHTML(activeColorKey, noteText, isEdit)}</div>
+            <div class="pill-note-wrap">${this._noteHTML(activeColorKey, noteText, isEdit, this.draftTags)}</div>
             <div class="pill-caret"></div>
           </div>
         `;
@@ -790,7 +1020,7 @@
         const ac = activeColorKey ? COLOR_MAP[activeColorKey] : null;
         const dots = COLORS.map((c, i) => {
           const rad = ((-90 + i * 60) * Math.PI) / 180;
-          return `<button type="button" class="radial-swatch ${!isCensor && activeColorKey === c.key ? 'is-active' : ''}" data-action="color" data-color="${c.key}" title="${c.label}" style="--swatch:${c.swatch};--glow:${c.glow};--tx:${(Math.cos(rad) * radius).toFixed(1)}px;--ty:${(Math.sin(rad) * radius).toFixed(1)}px;--delay:${i * 22}ms;"></button>`;
+          return `<button type="button" class="radial-swatch ${!isCensor && activeColorKey === c.key ? 'is-active' : ''}" data-action="color" data-color="${c.key}" title="${this._esc(this._colorTitle(c))}" style="--swatch:${c.swatch};--glow:${c.glow};--tx:${(Math.cos(rad) * radius).toFixed(1)}px;--ty:${(Math.sin(rad) * radius).toFixed(1)}px;--delay:${i * 22}ms;"></button>`;
         }).join('');
         this.popoverEl.innerHTML = `
           <div class="radial-stage ${isCensor ? 'is-censor' : ''}">
@@ -802,36 +1032,37 @@
             <div class="radial-dock glass-surface ${isCensor ? 'is-censor' : ''}" style="flex-direction:column;gap:4px;">
               <div style="display:flex;align-items:center;gap:4px;">
                 <button type="button" class="icon-btn ${isCensor ? 'is-active-mode' : ''}" data-action="censor" title="Blur / Solid Censor Text">${ICONS.censor}</button>
-                <button type="button" class="icon-btn ${this.isNoteOpen ? 'is-active' : ''}" data-action="toggle-note" title="Add/Edit Note">${ICONS.note}${hasNote ? '<span class="note-dot"></span>' : ''}</button>
+                <button type="button" class="icon-btn ${this.isNoteOpen ? 'is-active' : ''}" data-action="toggle-note" title="Add/Edit Note & Tags">${ICONS.note}${(hasNote || recTags.length) ? '<span class="note-dot"></span>' : ''}</button>
                 ${hasNote ? `<button type="button" class="icon-btn" data-action="to-sticky" title="Create Sticky Note from this highlight note">${ICONS.sticky}</button>` : ''}
                 <button type="button" class="icon-btn" data-action="copy" title="Copy">${ICONS.copy}</button>
                 ${isEdit ? `<button type="button" class="icon-btn is-danger" data-action="delete" title="Delete">${ICONS.trash}</button>` : ''}
               </div>
               ${isCensor ? this._censorBarHTML(censorMode) : ''}
+              ${driftHtml}
             </div>
-            <div class="radial-note-drawer glass-surface ${this.isNoteOpen ? 'is-open' : ''}">${this._noteHTML(activeColorKey, noteText, isEdit)}</div>
+            <div class="radial-note-drawer glass-surface ${this.isNoteOpen ? 'is-open' : ''}">${this._noteHTML(activeColorKey, noteText, isEdit, this.draftTags)}</div>
           </div>
         `;
       } else if (this.mode === 'rail') {
-        const dots = COLORS.map((c) => `<button type="button" class="swatch-btn ${!isCensor && activeColorKey === c.key ? 'is-active' : ''}" data-action="color" data-color="${c.key}" title="${c.label}" style="--swatch:${c.swatch};--glow:${c.glow};"></button>`).join('');
+        const dots = COLORS.map((c) => `<button type="button" class="swatch-btn ${!isCensor && activeColorKey === c.key ? 'is-active' : ''}" data-action="color" data-color="${c.key}" title="${this._esc(this._colorTitle(c))}" style="--swatch:${c.swatch};--glow:${c.glow};"></button>`).join('');
         this.popoverEl.innerHTML = `
           <div class="rail-wrap">
             <div class="rail-pill glass-surface">
               ${dots}
               <span class="h-div"></span>
               <button type="button" class="icon-btn ${isCensor ? 'is-active-mode' : ''}" data-action="censor" title="Blur / Solid Censor Text">${ICONS.censor}</button>
-              <button type="button" class="icon-btn ${this.isNoteOpen ? 'is-active' : ''}" data-action="toggle-note" title="Add/Edit Note">${ICONS.note}${hasNote ? '<span class="note-dot"></span>' : ''}</button>
+              <button type="button" class="icon-btn ${this.isNoteOpen ? 'is-active' : ''}" data-action="toggle-note" title="Add/Edit Note & Tags">${ICONS.note}${(hasNote || recTags.length) ? '<span class="note-dot"></span>' : ''}</button>
               ${hasNote ? `<button type="button" class="icon-btn" data-action="to-sticky" title="Create Sticky Note from this highlight note">${ICONS.sticky}</button>` : ''}
               <button type="button" class="icon-btn" data-action="copy" title="Copy">${ICONS.copy}</button>
               ${isEdit ? `<button type="button" class="icon-btn is-danger" data-action="delete" title="Delete">${ICONS.trash}</button>` : ''}
             </div>
             ${isCensor && !this.isNoteOpen ? `<div class="rail-censor-card glass-surface side-left is-open" style="width:auto;padding:7px 10px;">${this._censorBarHTML(censorMode)}</div>` : ''}
-            <div class="rail-note-card glass-surface side-left ${this.isNoteOpen ? 'is-open' : ''}">${isCensor ? this._censorBarHTML(censorMode) : ''}${this._noteHTML(activeColorKey, noteText, isEdit)}</div>
+            <div class="rail-note-card glass-surface side-left ${this.isNoteOpen ? 'is-open' : ''}">${isCensor ? this._censorBarHTML(censorMode) : ''}${driftHtml}${this._noteHTML(activeColorKey, noteText, isEdit, this.draftTags)}</div>
           </div>
         `;
       } else if (this.mode === 'stamp') {
         const ac = COLOR_MAP[activeColorKey || this.activeStampColor] || COLORS[0];
-        const dots = COLORS.map((c) => `<button type="button" class="swatch-btn ${!isCensor && (activeColorKey || this.activeStampColor) === c.key ? 'is-active' : ''}" data-action="color" data-color="${c.key}" title="${c.label}" style="--swatch:${c.swatch};--glow:${c.glow};"></button>`).join('');
+        const dots = COLORS.map((c) => `<button type="button" class="swatch-btn ${!isCensor && (activeColorKey || this.activeStampColor) === c.key ? 'is-active' : ''}" data-action="color" data-color="${c.key}" title="${this._esc(this._colorTitle(c))}" style="--swatch:${c.swatch};--glow:${c.glow};"></button>`).join('');
         this.popoverEl.innerHTML = `
           <div class="stamp-toast glass-surface" style="--stamp-accent:${ac.swatch};">
             <div class="stamp-row">
@@ -843,7 +1074,8 @@
               <button type="button" class="stamp-btn is-undo" data-action="undo">${ICONS.undo}<span>Undo</span></button>
             </div>
             ${isCensor ? this._censorBarHTML(censorMode) : ''}
-            ${this.isNoteOpen ? `<div class="stamp-note-panel">${this._noteHTML(activeColorKey, noteText, isEdit)}</div>` : ''}
+            ${driftHtml}
+            ${this.isNoteOpen ? `<div class="stamp-note-panel">${this._noteHTML(activeColorKey, noteText, isEdit, this.draftTags)}</div>` : ''}
             <div class="stamp-progress"></div>
           </div>
         `;
@@ -936,7 +1168,8 @@
 
     async _pickColor(colorKey) {
       if (!this.session) return;
-      if (this.session.recordId) {
+      const isRecolor = Boolean(this.session.recordId);
+      if (isRecolor) {
         const updated = await Promise.resolve(this.engine.update(this.session.recordId, { colorKey, intent: 'highlight' }));
         if (updated?.range) this.session.range = updated.range;
       } else {
@@ -960,6 +1193,15 @@
       const rootEl = this.popoverEl.firstElementChild;
       if (rootEl) rootEl.classList.add('is-visible');
       this.reposition();
+      if (typeof PenaV2.reward === 'function') {
+        const swatchEl = this.popoverEl.querySelector(`[data-action="color"][data-color="${colorKey}"]`);
+        PenaV2.reward({
+          type: isRecolor ? 'highlight-recolored' : 'highlight-applied',
+          entityId: this.session.recordId,
+          swatchEl,
+          shadowRoot: this.shadow
+        });
+      }
       if (this.mode === 'stamp' && !this.isNoteOpen && !this.autoFadePaused) this._startStampFade();
     }
 
@@ -1013,6 +1255,11 @@
       const ta = this.popoverEl.querySelector('.note-ta');
       const noteText = (ta && ta.value.trim()) || (rec?.note || '').trim();
       if (!noteText) return;
+      const triggerBtn = this.popoverEl.querySelector('[data-action="to-sticky"]');
+      const btnBox = triggerBtn ? triggerBtn.getBoundingClientRect() : null;
+      const sourceRect = btnBox && (btnBox.width > 0 || btnBox.height > 0)
+        ? { left: btnBox.left, top: btnBox.top, width: btnBox.width, height: btnBox.height }
+        : null;
       if (ta && ta.value.trim() && ta.value.trim() !== (rec?.note || '').trim()) {
         await Promise.resolve(this.engine.update(this.session.recordId, { note: noteText }));
       }
@@ -1023,7 +1270,8 @@
           text: rec?.text || this.session.text || '',
           note: noteText,
           colorKey: rec?.colorKey || 'amber',
-          anchorRect: rect ? { left: rect.left, top: rect.bottom } : null
+          anchorRect: rect ? { left: rect.left, top: rect.bottom } : null,
+          sourceRect
         });
         this.hide(true);
         return;
@@ -1037,7 +1285,8 @@
           text: rec?.text || this.session.text || '',
           note: noteText,
           colorId: penaColorId,
-          anchorRect: rect ? { left: rect.left, top: rect.bottom } : null
+          anchorRect: rect ? { left: rect.left, top: rect.bottom } : null,
+          sourceRect
         });
         this.hide(true);
       }
@@ -1089,8 +1338,11 @@
         const ta = this.popoverEl.querySelector('.note-ta');
         if (ta) {
           setTimeout(() => {
-            ta.focus();
-            ta.setSelectionRange(ta.value.length, ta.value.length);
+            const active = this.shadow?.activeElement;
+            if (!active || active === ta) {
+              ta.focus();
+              ta.setSelectionRange(ta.value.length, ta.value.length);
+            }
           }, 60);
         }
       }
@@ -1107,13 +1359,18 @@
     async _saveNote() {
       if (!this.session?.recordId) return;
       const ta = this.popoverEl.querySelector('.note-ta');
+      const tagIn = this.popoverEl.querySelector('.tag-input');
+      if (tagIn && tagIn.value.trim()) {
+        this._commitDraftTagInput(tagIn);
+      }
       const val = ta ? ta.value.trim() : '';
-      await Promise.resolve(this.engine.update(this.session.recordId, { note: val }));
+      const cleanTags = PenaV2.normalizeTags ? PenaV2.normalizeTags(this.draftTags) : [...this.draftTags];
+      await Promise.resolve(this.engine.update(this.session.recordId, { note: val, tags: cleanTags }));
       this.isNoteOpen = false;
       this._render();
       this.popoverEl.firstElementChild?.classList.add('is-visible');
       this.reposition();
-      if (this.onToast) this.onToast(val ? 'Note saved to highlight' : 'Note cleared');
+      if (this.onToast) this.onToast(val || cleanTags.length ? 'Note & tags saved' : 'Note cleared');
       if (this.mode === 'stamp') this._startStampFade();
     }
 
@@ -1153,7 +1410,7 @@
     }
 
     showHoverNote(rec) {
-      if (this.isOpen || !rec || !rec.note) {
+      if (this.isOpen || !rec || (!rec.note && rec.anchorStatus !== 'changed' && !(Array.isArray(rec.tags) && rec.tags.length))) {
         this.hideHoverNote();
         return;
       }
@@ -1163,12 +1420,23 @@
       const rects = getMeaningfulRects(rec.range);
       if (!rects.length) return;
       const c = COLOR_MAP[rec.colorKey] || COLORS[0];
+      const meaning = typeof PenaV2.getColorMeaningLabel === 'function'
+        ? PenaV2.getColorMeaningLabel(c.key, this.colorMeanings)
+        : c.label;
+      const tagsMarkup = Array.isArray(rec.tags) && rec.tags.length
+        ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;">${rec.tags.map((t) => `<span class="tag-chip">#${this._esc(t)}</span>`).join('')}</div>`
+        : '';
+      const driftNotice = rec.anchorStatus === 'changed'
+        ? `<div style="margin-top:5px;color:#fde68a;font-size:11px;font-weight:600;">Passage changed since capture — click to compare</div>`
+        : '';
       this.hoverCardEl.innerHTML = `
         <div class="hover-meta">
           <span class="note-color-dot" style="background:${c.swatch};"></span>
-          <span>Note · Click highlight to edit</span>
+          <span>${this._esc(meaning)} · Click to edit</span>
         </div>
-        <div>${this._esc(rec.note)}</div>
+        ${rec.note ? `<div>${this._esc(rec.note)}</div>` : ''}
+        ${tagsMarkup}
+        ${driftNotice}
       `;
       this._showLayer(this.hoverPopoverEl);
       const r = rects[0];

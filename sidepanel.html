@@ -6,7 +6,7 @@
   <title>Pena Side Panel</title>
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body data-pena-surface="sidepanel">
   <div id="app">
     <header class="sp-header">
       <div class="sp-brand">
@@ -15,6 +15,9 @@
         <span id="current-site-pill" class="sp-site-pill" title="Current page">This Page</span>
       </div>
       <div class="sp-header-actions">
+        <button type="button" id="btn-open-reader" class="sp-icon-btn" title="Open Distraction-Free Reader View" aria-label="Open Reader View">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        </button>
         <button type="button" id="btn-open-walkthrough" class="sp-icon-btn" title="Open Pena Interactive Walkthrough" aria-label="Open Pena Walkthrough">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
         </button>
@@ -28,13 +31,44 @@
     </header>
 
     <nav class="tabs" aria-label="Side panel sections">
-      <button id="tab-current" class="active">📝 Notes</button>
-      <button id="tab-all">📌 Sticky Notes</button>
-      <button id="tab-highlights">🖍️ Highlights</button>
-      <button id="tab-bookmarks">🔖 Bookmarks</button>
-      <button id="tab-captured">📸 Shots</button>
-      <button id="tab-recorded">🎥 Videos</button>
+      <button id="tab-current" class="active">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        <span>Notes</span>
+      </button>
+      <button id="tab-all">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9l7-7V5a2 2 0 0 0-2-2Z"/><path d="M14 21v-7h7"/></svg>
+        <span>Sticky Notes</span>
+      </button>
+      <button id="tab-highlights">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+        <span>Highlights</span>
+      </button>
+      <button id="tab-bookmarks">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+        <span>Bookmarks</span>
+      </button>
+      <button id="tab-captured">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+        <span>Shots</span>
+        <span id="sp-shots-count" class="sp-tab-badge hidden">0</span>
+      </button>
+      <button id="tab-recorded">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/></svg>
+        <span>Videos</span>
+        <span id="sp-videos-count" class="sp-tab-badge hidden">0</span>
+      </button>
     </nav>
+
+    <!-- Activity-Aware Periodic Backup Reminder Banner -->
+    <div id="sp-backup-reminder" class="sp-backup-banner hidden" role="status">
+      <div class="sp-backup-banner-row">
+        <span id="sp-backup-reminder-text">Unsaved changes since your last backup</span>
+      </div>
+      <div class="sp-backup-banner-actions">
+        <button type="button" id="btn-sp-backup-now" class="is-pri">Backup Now (JSON)</button>
+        <button type="button" id="btn-sp-backup-snooze">Snooze 7d</button>
+      </div>
+    </div>
 
     <main id="content-current" class="tab-content active">
       <div class="toolbar-row">
@@ -65,6 +99,26 @@
     </main>
 
     <main id="content-highlights" class="tab-content hidden">
+      <!-- Zero-AI Daily Resurfacing Card (All Sites scope) -->
+      <section id="sp-daily-recap" class="sp-daily-recap-card hidden" aria-label="Daily recap">
+        <div class="sp-summary-head" id="sp-daily-recap-toggle">
+          <span>Daily Recap (3 from your library)</span>
+          <div style="display:flex;gap:5px;">
+            <button type="button" id="btn-recap-shuffle" class="sp-chip-btn">Shuffle</button>
+          </div>
+        </div>
+        <div id="sp-daily-recap-list"></div>
+      </section>
+
+      <!-- Collapsible Page Summary Note (Current Page scope) -->
+      <section id="sp-page-summary" class="sp-page-summary-card hidden" aria-label="Page summary note">
+        <div class="sp-summary-head" id="sp-page-summary-toggle">
+          <span>Page Summary Note</span>
+          <span id="sp-page-summary-status" style="font-size:10.5px;color:#94a3b8;font-weight:500;">Saved locally</span>
+        </div>
+        <textarea id="sp-page-summary-input" class="sp-summary-ta" placeholder="Jot down your main takeaway for this page..."></textarea>
+      </section>
+
       <div class="toolbar-row">
         <select id="highlights-scope" class="select-input" aria-label="Highlights scope">
           <option value="current_url">Current Page</option>
@@ -74,8 +128,51 @@
         <select id="highlights-layer-filter" class="select-input hidden" aria-label="Highlights layer filter">
           <option value="all">All Layers</option>
         </select>
-        <input type="text" id="search-highlights" class="search-input" placeholder="Search highlights...">
+        <input type="text" id="search-highlights" class="search-input" placeholder="Search quotes, notes, #tags, titles...">
       </div>
+
+      <!-- Searchable Local Library Filters -->
+      <div class="sp-hl-filter-bar" id="hl-filter-bar">
+        <select id="hl-color-filter" class="select-input" aria-label="Filter by color or meaning">
+          <option value="all">All Colors</option>
+        </select>
+        <select id="hl-tag-filter" class="select-input" aria-label="Filter by tag">
+          <option value="all">All Tags</option>
+        </select>
+        <select id="hl-date-filter" class="select-input" aria-label="Filter by date">
+          <option value="all">Any Date</option>
+          <option value="today">Today</option>
+          <option value="7d">Last 7d</option>
+          <option value="30d">Last 30d</option>
+        </select>
+        <select id="hl-status-filter" class="select-input" aria-label="Filter by anchor status">
+          <option value="all">All Status</option>
+          <option value="live">Live</option>
+          <option value="changed">Changed</option>
+          <option value="orphaned">Not on live page</option>
+        </select>
+        <select id="hl-sort-select" class="select-input" aria-label="Sort highlights">
+          <option value="recent">Recent</option>
+          <option value="revisited">Revisited</option>
+          <option value="oldest">Oldest</option>
+        </select>
+      </div>
+
+      <div class="sp-hl-subbar" id="hl-subbar">
+        <button type="button" id="btn-hl-group-page" class="sp-chip-btn" aria-pressed="false">Group by Page</button>
+        <button type="button" id="btn-hl-batch-tag" class="sp-chip-btn">Batch Tag</button>
+        <button type="button" id="btn-hl-copy-quotes" class="sp-chip-btn">Copy Quotes</button>
+        <button type="button" id="btn-hl-export-page-md" class="sp-chip-btn">Page MD</button>
+        <button type="button" id="btn-hl-open-reader" class="sp-chip-btn">Reader / Saved</button>
+      </div>
+
+      <!-- Inline Batch-Tag Composer -->
+      <div id="hl-batch-tag-composer" class="sp-inline-composer hidden">
+        <input type="text" id="hl-batch-tag-input" placeholder="Add #tags to all visible highlights..." aria-label="Batch tags">
+        <button type="button" id="btn-hl-batch-tag-apply" class="btn-primary">Apply</button>
+        <button type="button" id="btn-hl-batch-tag-cancel" class="btn-secondary">Cancel</button>
+      </div>
+
       <div id="highlights-list" class="card-list"></div>
     </main>
 
@@ -83,6 +180,12 @@
       <div class="sp-bm-quickbar">
         <button type="button" id="btn-sp-add-bookmark" class="btn-primary sp-bm-btn" title="Bookmark the current page">+ Bookmark Page</button>
         <button type="button" id="btn-sp-new-collection" class="btn-secondary sp-bm-btn" title="Create a new bookmark collection">+ Collection</button>
+      </div>
+      <!-- Non-blocking inline collection creator (replaces prompt()) -->
+      <div id="sp-new-collection-composer" class="sp-inline-composer hidden">
+        <input type="text" id="sp-new-collection-input" placeholder="New collection name..." maxlength="60" aria-label="New collection name">
+        <button type="button" id="btn-sp-new-collection-save" class="btn-primary">Create</button>
+        <button type="button" id="btn-sp-new-collection-cancel" class="btn-secondary">Cancel</button>
       </div>
       <div class="toolbar-row">
         <select id="bookmarks-scope" class="select-input" aria-label="Bookmarks scope">
@@ -93,18 +196,18 @@
         <select id="bookmarks-collection-filter" class="select-input" aria-label="Bookmark collection filter">
           <option value="all" selected>All Collections</option>
         </select>
-        <input type="text" id="search-bookmarks" class="search-input" placeholder="Search bookmarks...">
+        <input type="text" id="search-bookmarks" class="search-input" placeholder="Search bookmarks &amp; #tags...">
       </div>
       <div id="bookmarks-list" class="card-list"></div>
     </main>
 
     <main id="content-captured" class="tab-content hidden">
       <div class="sp-capture-bar" role="group" aria-label="Screenshot capture modes">
-        <button type="button" class="sp-cap-btn" data-sp-capture="region" title="Drag to capture a selected area">✂️ Area</button>
-        <button type="button" class="sp-cap-btn" data-sp-capture="visible" title="Capture the visible screen">📷 Screen</button>
-        <button type="button" class="sp-cap-btn" data-sp-capture="scrollable" title="Capture just the content area within the page that is scrollable (e.g. chat space)">📜 Scrollable</button>
-        <button type="button" class="sp-cap-btn" data-sp-capture="full" title="Capture the full scrollable page as currently loaded">📄 Full Page</button>
-        <button type="button" class="sp-cap-btn" data-sp-capture="force_full" title="Auto-scroll to load lazy content and capture the full page">⚡ Force Full</button>
+        <button type="button" class="sp-cap-btn" data-sp-capture="region" title="Drag to capture a selected area">Area</button>
+        <button type="button" class="sp-cap-btn" data-sp-capture="visible" title="Capture the visible screen">Screen</button>
+        <button type="button" class="sp-cap-btn" data-sp-capture="scrollable" title="Capture just the content area within the page that is scrollable (e.g. chat space)">Scrollable</button>
+        <button type="button" class="sp-cap-btn" data-sp-capture="full" title="Capture the full scrollable page as currently loaded">Full Page</button>
+        <button type="button" class="sp-cap-btn" data-sp-capture="force_full" title="Auto-scroll to load lazy content and capture the full page">Force Full</button>
       </div>
       <div class="toolbar-row">
         <select id="captured-scope" class="select-input" aria-label="Screenshots scope">
@@ -119,7 +222,7 @@
 
     <main id="content-recorded" class="tab-content hidden">
       <div class="sp-record-bar">
-        <button type="button" id="btn-sp-record-tab" class="btn-primary sp-record-btn">🎥 Record Current Tab</button>
+        <button type="button" id="btn-sp-record-tab" class="btn-primary sp-record-btn">Record Current Tab</button>
         <span id="sp-rec-status" class="sp-rec-status"></span>
       </div>
       <div class="toolbar-row">
@@ -135,14 +238,29 @@
 
     <main id="content-settings" class="tab-content hidden">
       <section class="settings-card">
-        <h3>📦 Import &amp; Export</h3>
+        <h3>Backup &amp; Research Exports</h3>
+        <label class="checkbox-row" style="margin-bottom:8px;">
+          <input type="checkbox" id="toggle-export-include-versions" checked>
+          <span>Include saved page snapshots in JSON backup</span>
+        </label>
         <div class="btn-grid-2">
-          <button id="btn-export-json" class="btn-secondary">Export JSON</button>
+          <button id="btn-export-json" class="btn-primary">Export JSON</button>
           <button id="btn-export-md" class="btn-secondary">Export Markdown</button>
+          <button id="btn-export-csv" class="btn-secondary">Export CSV</button>
+          <button id="btn-export-archival-html" class="btn-secondary">Archival HTML</button>
           <button id="btn-export-txt" class="btn-secondary">Export Text</button>
           <button id="btn-export-xml" class="btn-secondary">Export XML</button>
         </div>
         <div class="divider"></div>
+        <div class="toolbar-row" style="margin-bottom:8px;align-items:center;">
+          <label for="backup-reminder-freq" style="font-size:12px;color:var(--text-secondary);flex:1;">Periodic backup reminder</label>
+          <select id="backup-reminder-freq" class="select-input" style="width:110px;">
+            <option value="7">Every 7d</option>
+            <option value="14" selected>Every 14d</option>
+            <option value="30">Every 30d</option>
+            <option value="0">Off</option>
+          </select>
+        </div>
         <div class="import-row">
           <input type="file" id="file-import" class="file-input" accept=".json,.md,.txt,.xml">
           <button id="btn-import" class="btn-primary">Import</button>
@@ -150,14 +268,85 @@
       </section>
 
       <section class="settings-card">
-        <h3>🗄️ Storage &amp; Quotas</h3>
-        <label class="checkbox-row">
+        <h3>Storage, Saved Pages &amp; Quotas</h3>
+        <div id="sp-storage-summary" class="info-text" style="margin-bottom:4px;font-variant-numeric:tabular-nums;">Calculating local storage…</div>
+        <div id="sp-storage-bar" class="sp-storage-bar" aria-label="Local storage usage breakdown"></div>
+        <div id="sp-storage-legend" class="sp-storage-legend"></div>
+
+        <label class="checkbox-row" style="margin-top:8px;">
+          <input type="checkbox" id="toggle-auto-archive" checked>
+          <span>Auto-save clean page version on first highlight (skips sensitive sites)</span>
+        </label>
+        <label class="checkbox-row" style="margin-top:6px;">
           <input type="checkbox" id="toggle-storage-quota">
           <span>Enforce storage quotas for notes, screenshots, banners, and recordings</span>
         </label>
-        <p class="info-text">Turn this off to allow saving even when quota checks would normally block new items.</p>
+
+        <div class="toolbar-row" style="margin-top:9px;align-items:center;">
+          <label for="archive-retention-select" style="font-size:12px;color:var(--text-secondary);flex:1;">Unpinned archive retention</label>
+          <select id="archive-retention-select" class="select-input" style="width:125px;">
+            <option value="0">Keep Forever</option>
+            <option value="90">90 days</option>
+            <option value="30">30 days</option>
+          </select>
+        </div>
+        <button type="button" id="btn-apply-retention" class="btn-secondary" style="width:100%;margin-bottom:8px;">Run Retention Cleanup</button>
+
+        <div class="toolbar-row" style="margin-top:6px;">
+          <input type="text" id="archive-excluded-input" class="search-input" placeholder="Exclude domain from archiving (e.g. bank.com)">
+          <button type="button" id="btn-add-excluded-domain" class="btn-secondary">Exclude</button>
+        </div>
+        <div id="archive-excluded-list"></div>
+
+        <div class="divider"></div>
+        <div style="font-size:11.5px;font-weight:700;color:var(--text-secondary);margin-bottom:4px;">Per-Site Local Storage</div>
+        <div id="sp-storage-sites-list"></div>
+      </section>
+
+      <section class="settings-card">
+        <h3>Color Meanings &amp; Resurfacing</h3>
+        <div id="sp-color-meanings-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px;"></div>
+        <button type="button" id="btn-save-sp-meanings" class="btn-secondary" style="width:100%;margin-bottom:8px;">Save Color Meanings</button>
+        <label class="checkbox-row">
+          <input type="checkbox" id="toggle-daily-recap" checked>
+          <span>Show Daily Recap (3 highlights from your library)</span>
+        </label>
+      </section>
+
+      <section class="settings-card">
+        <h3>Pena Moments &amp; Capability Collections</h3>
+        <div class="toolbar-row" style="align-items:center;margin-bottom:8px;">
+          <label for="sp-reward-mode" style="font-size:12px;color:var(--text-secondary);flex:1;">Feedback intensity</label>
+          <select id="sp-reward-mode" class="select-input" style="width:115px;">
+            <option value="calm">Calm</option>
+            <option value="balanced">Balanced</option>
+            <option value="playful">Playful</option>
+            <option value="reduced">Reduced</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
+        <div id="sp-capability-collections"></div>
       </section>
     </main>
+
+    <!-- What Changed? Diff Drawer -->
+    <div id="sp-diff-drawer" class="sp-diff-drawer hidden" role="dialog" aria-modal="true" aria-label="Compare passage changes">
+      <div class="editor-header">
+        <button type="button" id="btn-diff-close" class="btn-ghost">← Back</button>
+        <strong style="font-size:13.5px;">What Changed?</strong>
+        <button type="button" id="btn-diff-open-reader" class="btn-secondary" style="padding:4px 9px;font-size:11.5px;">Open Saved Copy</button>
+      </div>
+      <div id="sp-diff-meta" class="info-text"></div>
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);">Word-Level Diff (Original vs. Current Live)</div>
+      <div id="sp-diff-render" class="sp-diff-box"></div>
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);">Original Captured Passage</div>
+      <div id="sp-diff-original" class="sp-diff-box" style="color:var(--text-secondary);"></div>
+      <div class="sp-diff-actions">
+        <button type="button" id="btn-diff-keep-original" class="btn-secondary">Keep Original (Dismiss Alert)</button>
+        <button type="button" id="btn-diff-keep-both" class="btn-primary">Keep Both Versions (Save v2)</button>
+        <button type="button" id="btn-diff-update-version" class="btn-secondary">Update Saved Version &amp; Re-Anchor</button>
+      </div>
+    </div>
 
     <!-- Note Editor Overlay -->
     <div id="editor" class="hidden">
@@ -169,7 +358,7 @@
       <textarea id="note-content" placeholder="Write your note here..."></textarea>
 
       <div class="ai-tools">
-        <span class="tools-label">✨ AI</span>
+        <span class="tools-label">AI</span>
         <button data-action="clear">Clear</button>
         <button data-action="concise">Concise</button>
         <button data-action="simple">Simple</button>
@@ -198,9 +387,15 @@
     </div>
   </div>
 
+  <script src="shared/v2-constants.js"></script>
+  <script src="shared/reward-styles.js"></script>
+  <script src="shared/reward-catalogue.js"></script>
+  <script src="shared/reward-controller.js"></script>
+  <script src="modules/passageDiff.js"></script>
   <script src="utils/storage.js"></script>
   <script src="utils/ai.js"></script>
   <script src="modules/localDb.js"></script>
+  <script src="modules/storageQuotaManager.js"></script>
   <script src="utils/export-import.js"></script>
   <script src="utils/gif-encoder.js"></script>
   <script src="utils/video-converter.js"></script>

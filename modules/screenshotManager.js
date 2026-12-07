@@ -3410,11 +3410,30 @@ const ScreenshotManager = (function() {
         layerId
       };
 
+      const saveBtnRect = document.querySelector('#exl-studio-toolbar button[data-studio-action="save"]')?.getBoundingClientRect?.()
+        || document.getElementById('exl-studio-canvas-wrap')?.getBoundingClientRect?.()
+        || null;
+      const sourceRect = saveBtnRect
+        ? { left: saveBtnRect.left, top: saveBtnRect.top, width: saveBtnRect.width, height: saveBtnRect.height }
+        : null;
+
       await saveToStorage(screenshotData, overwriteKey);
       await copyToClipboard(pngDataUrl);
 
       showSuccessToast('Screenshot saved and copied to clipboard');
       closeAnnotationUI();
+
+      if (typeof PenaV2 !== 'undefined') {
+        PenaV2.recordCapability?.('moment-captured');
+        PenaV2.recordCapability?.('capture-mode', { mode: screenshotData.captureMode });
+        PenaV2.reward?.({
+          type: 'screenshot-saved',
+          entityId: screenshotData.id,
+          thumbnail: screenshotData.thumbnail,
+          sourceRect,
+          title: 'Saved to Shots'
+        });
+      }
 
       if (options.openSidepanel !== false) {
         try {
@@ -3557,14 +3576,16 @@ const ScreenshotManager = (function() {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       font-size: 14px;
       z-index: 2147483647;
-      animation: slideIn 0.3s ease-out;
+      animation: exl-hl-slide-in-right 0.22s cubic-bezier(0.16, 1, 0.3, 1);
     `;
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
     toast.textContent = message;
     toast.dataset.penaToast = 'true';
     document.body.appendChild(toast);
 
     setTimeout(() => {
-      toast.style.animation = 'slideOut 0.3s ease-out';
+      toast.style.animation = 'exl-hl-slide-out-right 0.2s cubic-bezier(0.4, 0, 1, 1)';
       setTimeout(() => {
         if (toast.parentNode) {
           toast.parentNode.removeChild(toast);
@@ -3591,14 +3612,16 @@ const ScreenshotManager = (function() {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       font-size: 14px;
       z-index: 2147483647;
-      animation: slideIn 0.3s ease-out;
+      animation: exl-hl-slide-in-right 0.22s cubic-bezier(0.16, 1, 0.3, 1);
     `;
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
     toast.textContent = message;
     toast.dataset.penaToast = 'true';
     document.body.appendChild(toast);
 
     setTimeout(() => {
-      toast.style.animation = 'slideOut 0.3s ease-out';
+      toast.style.animation = 'exl-hl-slide-out-right 0.2s cubic-bezier(0.4, 0, 1, 1)';
       setTimeout(() => {
         if (toast.parentNode) {
           toast.parentNode.removeChild(toast);

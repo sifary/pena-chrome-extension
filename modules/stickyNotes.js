@@ -1106,7 +1106,21 @@ const StickyNotes = (function() {
     
     await saveNotes();
     renderNote(note);
-    const createdEl = document.querySelector(`[data-note-id="${noteId}"] .exl-hl-note-editor`);
+    const noteEl = document.querySelector(`[data-note-id="${noteId}"]`);
+    if (typeof PenaV2 !== 'undefined') {
+      PenaV2.recordCapability?.('thought-anchored');
+      if (noteEl && !options.skipUnfoldReward) {
+        const resolvedBg = palette.find((c) => c.id === defaultColorId)?.bg || '#fbbf24';
+        PenaV2.reward?.({
+          type: 'note-unfold',
+          entityId: noteId,
+          sourceRect: options.sourceRect || null,
+          targetEl: noteEl,
+          color: resolvedBg
+        });
+      }
+    }
+    const createdEl = noteEl?.querySelector('.exl-hl-note-editor');
     if (createdEl && typeof createdEl.focus === 'function') {
       createdEl.focus();
     }
@@ -2244,17 +2258,19 @@ const StickyNotes = (function() {
     }, 0);
   }
 
-  async function createNoteFromHighlight({ highlightId, text, note, colorId, anchorRect } = {}) {
+  async function createNoteFromHighlight({ highlightId, text, note, colorId, anchorRect, sourceRect } = {}) {
     const snippet = String(text || '').trim().slice(0, 48);
     const title = snippet ? `Note: ${snippet}${text && text.length > 48 ? '…' : ''}` : 'Highlight Note';
     const createdId = await createNote({
       title,
       content: String(note || ''),
       colorId,
+      sourceRect: sourceRect || null,
       x: anchorRect ? Math.min(Math.max(16, anchorRect.left), window.innerWidth - DEFAULT_NOTE_WIDTH - 16) : undefined,
       y: anchorRect ? Math.min(Math.max(56, anchorRect.top + 12), window.innerHeight - DEFAULT_NOTE_HEIGHT - 16) : undefined
     });
     if (createdId && highlightId) {
+      if (typeof PenaV2 !== 'undefined') PenaV2.recordCapability?.('linked-sticky-note');
       const noteEl = document.querySelector(`[data-note-id="${createdId}"]`);
       const anchor = noteEl?.querySelector('.exl-hl-note-content') || noteEl;
       showOneTimeQuickStampPrompt(

@@ -1,19 +1,16 @@
 /**
- * LocalDb
- * IndexedDB-based persistence for shareable entities (highlights, notes, bookmarks, collections, settings).
- * Provides CRUD helpers plus import/export for interoperability.
+ * LocalDb (v3)
+ * Extension-origin IndexedDB persistence for shareable entities:
+ * highlights, notes, bookmarks, collections, settings, recordings, and page_versions.
+ * Provides CRUD helpers, per-site cleanup, storage metrics, and import/export.
  */
 
 const LocalDb = (function() {
   'use strict';
 
   const DB_NAME = 'ExLibrisLocalDB';
-  const DB_VERSION = 2;
+  const DB_VERSION = 3;
 
-  /**
-   * Object store definitions. Each store uses a simple primary key plus useful indexes.
-   * Keys are string-serialised to make export/import straightforward.
-   */
   const STORES = {
     highlights: {
       keyPath: 'id',
@@ -56,6 +53,15 @@ const LocalDb = (function() {
       indexes: [
         { name: 'by_timestamp', keyPath: 'timestamp', options: { unique: false } }
       ]
+    },
+    page_versions: {
+      keyPath: 'versionId',
+      indexes: [
+        { name: 'by_url', keyPath: 'pageUrl', options: { unique: false } },
+        { name: 'by_domain', keyPath: 'domain', options: { unique: false } },
+        { name: 'by_hash', keyPath: 'contentHash', options: { unique: false } },
+        { name: 'by_capturedAt', keyPath: 'capturedAt', options: { unique: false } }
+      ]
     }
   };
 
@@ -68,6 +74,7 @@ const LocalDb = (function() {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
 
       request.onerror = () => {
+        dbPromise = null;
         reject(request.error);
       };
 
@@ -118,6 +125,7 @@ const LocalDb = (function() {
   }
 
   async function bulkPut(storeName, entities = []) {
+    if (!Array.isArray(entities) || entities.length === 0) return;
     const store = await tx(storeName, 'readwrite');
     await Promise.all(entities.map((item) => toPromise(store.put(normalizeEntity(item)))));
   }
@@ -132,6 +140,12 @@ const LocalDb = (function() {
     return toPromise(store.getAll());
   }
 
+  async function getByIndex(storeName, indexName, queryValue) {
+    const store = await tx(storeName, 'readonly');
+    const index = store.index(indexName);
+    return toPromise(index.getAll(queryValue));
+  }
+
   async function deleteById(storeName, id) {
     const store = await tx(storeName, 'readwrite');
     return toPromise(store.delete(id));
@@ -142,9 +156,94 @@ const LocalDb = (function() {
     return toPromise(store.clear());
   }
 
+  function estimateRecordBytes(record) {
+    if (!record) return 0;
+    try {
+      let bytes = 0;
+      if (record.blob && typeof record.blob.size === 'number') {
+        bytes += record.blob.size;
+      }
+      const copy = { ...record };
+      delete copy.blob;
+      bytes += JSON.stringify(copy).length * 2;
+      return bytes;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  async function getStorageMetrics() {
+    const [highlights, pageVersions, recordings] = await Promise.all([
+      getAll('highlights').catch(() => []),
+      getAll('page_versions').catch(() => []),
+      getAll('recordings').catch(() => [])
+    ]);
+
+    const byDomain = {};
+    const addDomainBytes = (domain, bucket, bytes) => {
+      const host = String(domain || 'other').replace(/^www\./, '').toLowerCase() || 'other';
+      if (!byDomain[host]) {
+        byDomain[host] = { domain: host, totalBytes: 0, pageVersionsCount: 0, highlightsCount: 0, recordingsCount: 0 };
+      }
+      byDomain[host].totalBytes += bytes;
+      if (bucket === 'page_versions') byDomain[host].pageVersionsCount += 1;
+      if (bucket === 'highlights') byDomain[host].highlightsCount += 1;
+      if (bucket === 'recordings') byDomain[host].recordingsCount += 1;
+    };
+
+    let highlightsBytes = 0;
+    for (const h of highlights) {
+      const b = estimateRecordBytes(h);
+      highlightsBytes += b;
+      let host = h.domain || '';
+      if (!host && h.pageUrl) {
+        try { host = new URL(h.pageUrl).hostname; } catch (_) {}
+      }
+      addDomainBytes(host, 'highlights', b);
+    }
+
+    let pageVersionsBytes = 0;
+    for (const pv of pageVersions) {
+      const b = estimateRecordBytes(pv);
+      pageVersionsBytes += b;
+      addDomainBytes(pv.domain, 'page_versions', b);
+    }
+
+    let recordingsBytes = 0;
+    for (const rec of recordings) {
+      const b = estimateRecordBytes(rec);
+      recordingsBytes += b;
+      let host = '';
+      if (rec.url) {
+        try { host = new URL(rec.url).hostname; } catch (_) {}
+      }
+      addDomainBytes(host, 'recordings', b);
+    }
+
+    return {
+      highlightsCount: highlights.length,
+      highlightsBytes,
+      pageVersionsCount: pageVersions.length,
+      pageVersionsBytes,
+      recordingsCount: recordings.length,
+      recordingsBytes,
+      byDomain
+    };
+  }
+
+  async function deletePageVersionsByDomain(domain) {
+    const normalized = String(domain || '').replace(/^www\./, '').toLowerCase();
+    if (!normalized) return 0;
+    const all = await getAll('page_versions');
+    const targets = all.filter((v) => String(v.domain || '').replace(/^www\./, '').toLowerCase() === normalized);
+    await Promise.all(targets.map((v) => deleteById('page_versions', v.versionId)));
+    return targets.length;
+  }
+
   async function exportEntities(storeNames = Object.keys(STORES).filter((n) => n !== 'recordings')) {
     const payload = {};
     for (const name of storeNames) {
+      if (!STORES[name]) continue;
       // eslint-disable-next-line no-await-in-loop
       payload[name] = await getAll(name);
     }
@@ -173,10 +272,13 @@ const LocalDb = (function() {
   }
 
   return {
+    DB_VERSION,
     openDb,
     putHighlight: (entity) => put('highlights', entity),
+    bulkPutHighlights: (entities) => bulkPut('highlights', entities),
     getHighlight: (id) => get('highlights', id),
     getAllHighlights: () => getAll('highlights'),
+    getHighlightsByUrl: (url) => getByIndex('highlights', 'by_url', url),
     deleteHighlight: (id) => deleteById('highlights', id),
 
     putNote: (entity) => put('notes', entity),
@@ -204,6 +306,15 @@ const LocalDb = (function() {
     getAllRecordingBlobs: () => getAll('recordings'),
     deleteRecordingBlob: (id) => deleteById('recordings', id),
 
+    putPageVersion: (record) => put('page_versions', record),
+    getPageVersion: (versionId) => get('page_versions', versionId),
+    getPageVersionsByUrl: (url) => getByIndex('page_versions', 'by_url', url),
+    getPageVersionsByDomain: (domain) => getByIndex('page_versions', 'by_domain', domain),
+    getAllPageVersions: () => getAll('page_versions'),
+    deletePageVersion: (versionId) => deleteById('page_versions', versionId),
+    deletePageVersionsByDomain,
+
+    getStorageMetrics,
     clearStore,
     exportEntities,
     importEntities

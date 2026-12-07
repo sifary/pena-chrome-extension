@@ -363,3 +363,23 @@ This document records the root causes, architectural fixes, and verification cri
 ### C. Documentation & Regression Verification (`explaination.md`, `AGENTS.md`, `tests/validate-extension.mjs`)
 - Rewrote `explaination.md` from outdated `v7.5.9` to `v1.0.2` (accurate directory tree, MV3 security boundaries, Mermaid architecture diagram, zero-layout-shift isolation, and dev/test scripts) and codified the zero-layout-shift rule in `AGENTS.md`.
 - Added Playwright **Test 23** asserting zero layout shift on `privacy-policy.html` (`bodyLeft=193px`, `paddingTop=32px`, `paddingLeft=20px`), zero shift on flex `html`/`body` hosts with `>= 48px` padding (`flexLeft=290px`, `paddingTop=60px`), and lossless additive pin/unpin banner clearance (`32px -> 80px -> 32px`). Verified **27/27 PASS** and **18/18** CWS pre-flight checks (`dist/pena-v1.0.2.zip`).
+
+---
+
+## 15. v1.1.0: Unified Design System, Pena Moments, Resilient Anchoring, Local Archiving & Offline Reader View
+
+### A. Design System Alignment & Pena Moments (`shared/reward-{styles,catalogue,controller}.js`, `popup.*`, `sidepanel.*`, `styles.css`, `worldclock*`, `floating-menu-*`, `highlighter-overlay.js`, `modules/styles/highlighter.css`, `pages/studio.*`, `walkthrough.*`)
+- **Tokens & Accessibility**: Replaced legacy `#0a66c2` LinkedIn blue in `popup.html`, `worldclock-tailwind.css`, and `worldclock.html` with Pena Indigo (`#4f46e5`/`#6366f1`/`#818cf8`), aligned dark-glass surfaces to `#0b0f19`/`#131724`/`#1b2234`, added `:focus-visible` outlines and `@media (prefers-reduced-motion: reduce)` across all surfaces, removed `transition: all`/`box-shadow` layout transitions, paused idle FAB gradient (`animation-play-state: paused` until hover/open), replaced emoji chrome with monochrome SVGs, and replaced blocking `prompt()`/`confirm()` dialogs in Layer management, Bookmark Collections, and Walkthrough Reset with inline dark-glass composers and Undo toasts.
+- **Pena Moments & Capability Collections**: Built `PenaV2.reward(event)` with `prefers-reduced-motion` static fallback (`particles: 0`), cooldowns, `<= 12` temporary DOM node caps, pre-playback persistence for Tier 3 once-ever milestones (`exl_reward_milestones_v1`), and private local Capability Collections (`Discover`, `Master`, `Organise`).
+
+### B. Phase 1: Resilient Highlighting, Tags, Color Meanings & Searchable Library (`modules/anchorEngine.js`, `modules/highlighter.js`, `utils/storage.js`, `sidepanel.js`)
+- Fixed `utils/storage.js` `saveNote()` bug where `{ id: null }` overwrote `crypto.randomUUID()` and prevented multiple notes on the same page; fixed `v1`/`v2` highlight key mismatch and excluded internal `exl_backup_*` keys from workspace exports.
+- Built `PenaV2.AnchorEngine` with TreeWalker multi-text-node `wrapRangeSafely()` (supporting selections across `<strong>`/`<a>`/`<code>`), composite DOM + 64-char `TextQuoteSelector` + `TextPositionSelector` + FNV-1a anchors, and 4-tier restoration (`live` → `reanchored` → fuzzy `>= 0.72` `changed` retaining `originalText` → `orphaned` after 3.5s settle).
+- Added `#tags`, customizable Color Meanings, Page Summary Notes, batch-tagging, Group-by-Page, multi-filter Side Panel Library, and `LocalDb.highlights` mirroring.
+
+### C. Phase 2: Local Page Snapshots, Sensitive-Page Guard, Word-Level Diffs & Storage Manager (`modules/sensitivePageGuard.js`, `modules/articleExtractor.js`, `modules/passageDiff.js`, `modules/localDb.js`, `background.js`, `utils/export-import.js`, `modules/storageQuotaManager.js`)
+- Upgraded `LocalDb` to `DB_VERSION = 3` (`page_versions` store) with `unlimitedStorage`, automatic sanitized article capture on highlight, `contentHash` deduplication, `SensitivePageGuard` auto-skip for banking/webmail/medical/login/checkout/password/CC pages + excluded domains, non-destructive drift detection (`pendingLiveSnapshot`) with word-level LCS Diff Drawer (`Keep Original`, `Update`, `Keep Both`), segmented Storage Manager with per-site archive delete & retention cleanup, and Periodic Backup Reminders.
+
+### D. Phase 3: Offline & Live Reader View, Multi-Format Exports & Zero-AI Daily Recap (`reader.html`, `reader.css`, `reader.js`, `utils/export-import.js`, `sidepanel.js`, `popup.js`)
+- Built `reader.html` supporting offline `?versionId=`/`?url=` playback, live `?tabId=` extraction with sensitive-page confirmation, Dark/Light/Sepia themes, typography/width preferences, live highlighting synced back to `chrome.storage.local` + `LocalDb`, version comparison, and Page Summary editing.
+- Added Per-Page Markdown (YAML frontmatter), Copy Markdown Quotes, RFC-4180 CSV, Self-Contained Archival HTML exports, and an opt-in zero-AI Daily Recap card (`lastReviewedAt`).

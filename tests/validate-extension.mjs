@@ -35,12 +35,80 @@ function startStaticServer() {
     <p>Verifies out-of-flow Shadow DOM hosts never affect flex html/body layouts or >= 48px host padding.</p>
   </body>
 </html>`;
+    const articleV1Html = `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="author" content="Dr. Hana Idris" />
+    <title>Resilient Web Knowledge Systems</title>
+  </head>
+  <body>
+    <header><nav>Navigation Bar Home Docs About</nav></header>
+    <main>
+      <article id="main-article">
+        <h1>Resilient Web Knowledge Systems</h1>
+        <p id="art-p1">Modern research workflows rely on <strong id="art-strong">multi-strategy anchoring</strong> across <a href="#ref" id="art-link">complex nested DOM</a> and <code id="art-code">inline code tokens</code> so annotations survive site redesigns without losing reader context.</p>
+        <p id="art-p2">When a publisher updates a paragraph on a living webpage, local archival snapshots preserve the exact original wording alongside a clean offline reading copy stored safely inside browser IndexedDB.</p>
+        <p id="art-p3">Researchers can inspect word-level differences between captured versions, organize highlights with semantic color meanings and tags, and export structured Markdown or self-contained archival HTML at any time.</p>
+        <p id="art-p4">This removable closing sentence verifies orphan settling behavior when an author deletes a section completely from the live article.</p>
+      </article>
+    </main>
+    <footer>Copyright 2026 Research Archive</footer>
+  </body>
+</html>`;
+    const bankingLoginHtml = `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Secure Account Sign In</title>
+  </head>
+  <body>
+    <main>
+      <article>
+        <h1>Sign in to your account</h1>
+        <p id="bank-p1">Enter your confidential banking credentials below to view private account balances and recent wire transfer confirmations.</p>
+        <form action="/login" method="post">
+          <input type="email" name="email" autocomplete="username" />
+          <input type="password" name="password" autocomplete="current-password" />
+          <button type="submit">Sign In</button>
+        </form>
+      </article>
+    </main>
+  </body>
+</html>`;
+    const articleV2Html = `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="author" content="Dr. Hana Idris" />
+    <title>Resilient Web Knowledge Systems</title>
+  </head>
+  <body>
+    <header><nav>Navigation Bar Home Docs About</nav></header>
+    <main>
+      <article id="main-article">
+        <h1>Resilient Web Knowledge Systems</h1>
+        <section class="redesign-wrapper"><div class="inner-wrap">
+          <p id="art-p1">Modern research workflows rely on <strong id="art-strong">multi-strategy anchoring</strong> across <a href="#ref" id="art-link">complex nested DOM</a> and <code id="art-code">inline code tokens</code> so annotations survive site redesigns without losing reader context.</p>
+        </div></section>
+        <p id="art-p2">When a publisher updates a paragraph on a living webpage, local archival snapshots preserve the updated original wording alongside a clean offline reading copy stored safely inside browser IndexedDB.</p>
+        <p id="art-p3">Researchers can inspect word-level differences between captured versions, organize highlights with semantic color meanings and tags, and export structured Markdown or self-contained archival HTML at any time.</p>
+      </article>
+    </main>
+    <footer>Copyright 2026 Research Archive</footer>
+  </body>
+</html>`;
+    let serveMutatedArticle = false;
     const server = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       if (req.url && req.url.startsWith('/privacy-policy.html')) {
         res.end(privacyHtml);
       } else if (req.url && req.url.startsWith('/flex-host.html')) {
         res.end(flexHostHtml);
+      } else if (req.url && req.url.startsWith('/article-v1.html')) {
+        res.end(serveMutatedArticle ? articleV2Html : articleV1Html);
+      } else if (req.url && req.url.startsWith('/banking-login.html')) {
+        res.end(bankingLoginHtml);
       } else {
         res.end(html);
       }
@@ -50,7 +118,8 @@ function startStaticServer() {
       resolve({
         server,
         url: `http://127.0.0.1:${addr.port}/test-page.html`,
-        baseUrl: `http://127.0.0.1:${addr.port}`
+        baseUrl: `http://127.0.0.1:${addr.port}`,
+        setArticleMutated: (v) => { serveMutatedArticle = Boolean(v); }
       });
     });
   });
@@ -152,7 +221,7 @@ function resolveChromiumExecutable() {
 
 async function main() {
   fs.rmSync(USER_DATA_DIR, { recursive: true, force: true });
-  const { server, url: testUrl, baseUrl } = await startStaticServer();
+  const { server, url: testUrl, baseUrl, setArticleMutated } = await startStaticServer();
   let context;
 
   try {
@@ -352,7 +421,7 @@ async function main() {
         await page.locator('#pena-floating-corner-host [data-action="toggle"]').click();
         await page.waitForTimeout(200);
         const itemCount = await page.locator('#pena-floating-corner-host [data-item-id]').count();
-        assert.equal(itemCount, 6, `Expected 6 actions for ${fabStyle}, got ${itemCount}`);
+        assert.equal(itemCount, 7, `Expected 7 actions for ${fabStyle}, got ${itemCount}`);
         await page.keyboard.press('Escape');
         await page.waitForTimeout(150);
       }
@@ -398,9 +467,9 @@ async function main() {
       await page.reload({ waitUntil: 'domcontentloaded' });
       await ensureBannerVisible(page, sw);
 
-      record('2C. Floating Corner Menu v2 (4 patterns, 6 actions, per-site disable)', true);
+      record('2C. Floating Corner Menu v2 (4 patterns, 7 actions, per-site disable)', true);
     } catch (err) {
-      record('2C. Floating Corner Menu v2 (4 patterns, 6 actions, per-site disable)', false, err.message);
+      record('2C. Floating Corner Menu v2 (4 patterns, 7 actions, per-site disable)', false, err.message);
       await page.evaluate(() => sessionStorage.removeItem('exl_hl_banner_session_dismissals')).catch(() => {});
       await page.reload({ waitUntil: 'domcontentloaded' });
     }
@@ -706,15 +775,15 @@ async function main() {
       await page.keyboard.press('Escape').catch(() => {});
     }
 
-    // 8. Extension Pages Smoke Checks (popup.html, sidepanel.html, worldclock.html, updated.html, playground.html, walkthrough.html)
+    // 8. Extension Pages Smoke Checks (popup.html, sidepanel.html, reader.html, worldclock.html, updated.html, playground.html, walkthrough.html)
     try {
-      for (const extPagePath of ['popup.html', 'sidepanel.html', 'worldclock.html', 'updated.html', 'playground.html', 'walkthrough.html']) {
+      for (const extPagePath of ['popup.html', 'sidepanel.html', 'reader.html', 'worldclock.html', 'updated.html', 'playground.html', 'walkthrough.html']) {
         const p = await context.newPage();
         const errs = [];
         p.on('pageerror', (e) => errs.push(e.message));
         p.on('console', (msg) => {
           if (msg.type() === 'error') {
-            if (['popup.html', 'updated.html', 'playground.html', 'walkthrough.html'].includes(extPagePath)) {
+            if (['popup.html', 'reader.html', 'updated.html', 'playground.html', 'walkthrough.html'].includes(extPagePath)) {
               errs.push(msg.text());
             }
           }
@@ -726,9 +795,9 @@ async function main() {
         assert.equal(errs.length, 0, `${extPagePath} threw errors: ${errs.join('; ')}`);
         await p.close();
       }
-      record('8. Extension pages smoke check (popup, sidepanel, worldclock, updated, playground, walkthrough)', true);
+      record('8. Extension pages smoke check (popup, sidepanel, reader, worldclock, updated, playground, walkthrough)', true);
     } catch (err) {
-      record('8. Extension pages smoke check (popup, sidepanel, worldclock, updated, playground, walkthrough)', false, err.message);
+      record('8. Extension pages smoke check (popup, sidepanel, reader, worldclock, updated, playground, walkthrough)', false, err.message);
     }
 
     // 8B. Interactive Studio (updated.html & playground.html — Blur Censor, Hover Note, To Sticky, 4 FAB utils) & popup.html controls
@@ -1864,9 +1933,12 @@ async function main() {
       });
       assert.ok(layerDdBg[0] < 60 && layerDdBg[1] < 60 && layerDdBg[2] < 80, `Expected dark-glass layer dropdown, got rgb(${layerDdBg.join(',')})`);
 
-      // Create "Review Layer" via banner dropdown
-      page.once('dialog', async (d) => { await d.accept('Review Layer'); });
+      // Create "Review Layer" via non-blocking inline dark-glass composer inside banner dropdown
       await page.locator('.exl-hl-layer-dropdown .exl-hl-new-layer').click();
+      const newLayerInput = page.locator('.exl-hl-layer-dropdown input[data-role="new-layer-input"]');
+      await newLayerInput.waitFor({ state: 'visible', timeout: 3000 });
+      await newLayerInput.fill('Review Layer');
+      await newLayerInput.press('Enter');
       await page.waitForTimeout(250);
 
       // Switch to Review Layer
@@ -1913,18 +1985,22 @@ async function main() {
       await page.waitForTimeout(300);
       assert.equal((await page.locator('#exl-hl-banner .exl-hl-layer-btn .exl-hl-btn-label').innerText()).trim(), 'Review Layer', 'Expected cross-layer message to auto-switch banner to Review Layer');
 
-      // Delete Review Layer via right-click context menu and verify orphan purge in chrome.storage.local
+      // Delete Review Layer via right-click context menu (non-blocking Undo toast, zero confirm() dialog) and verify orphan purge
       await page.locator('#exl-hl-banner .exl-hl-layer-btn').click();
       await page.waitForTimeout(150);
       await page.locator(`.exl-hl-layer-dropdown .exl-hl-layer-item[data-layer-id="${reviewLayerId}"]`).click({ button: 'right' });
       await page.waitForTimeout(120);
-      page.once('dialog', async (d) => { await d.accept(); });
       await page.locator('.exl-hl-layer-context .exl-hl-layer-delete').click();
-      await page.waitForTimeout(350);
+      await page.waitForSelector('#pena-layer-deleted-toast', { state: 'visible', timeout: 3000 });
+      await page.waitForTimeout(250);
 
       const remainingOrphans = await sw.evaluate(async (lid) => {
         const all = await chrome.storage.local.get(null);
-        return Object.keys(all).filter((k) => (k.startsWith(`exl_highlights_v2_${lid}_`) || k.startsWith(`exl_notes_v2_${lid}_`)));
+        return Object.keys(all).filter((k) => (
+          k.startsWith(`exl_highlights_v1_${lid}_`) ||
+          k.startsWith(`exl_highlights_v2_${lid}_`) ||
+          k.startsWith(`exl_notes_v2_${lid}_`)
+        ));
       }, reviewLayerId);
       assert.equal(remainingOrphans.length, 0, `Expected deleted layer highlights/notes to be purged, found orphans: ${JSON.stringify(remainingOrphans)}`);
       assert.equal((await page.locator('#exl-hl-banner .exl-hl-layer-btn .exl-hl-btn-label').innerText()).trim(), 'Layer 1');
@@ -2268,9 +2344,9 @@ async function main() {
       await note20.locator('.exl-hl-note-delete').click();
       await page.waitForTimeout(200);
 
-      // 20B. Chrome Web Store v1.0.2 release package, popup logo/version & store-assets verification
+      // 20B. Chrome Web Store v1.1.0 release package, popup logo/version & store-assets verification
       const manifestData = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'manifest.json'), 'utf8'));
-      assert.equal(manifestData.version, '1.0.2', `Expected manifest version 1.0.2, got ${manifestData.version}`);
+      assert.equal(manifestData.version, '1.1.0', `Expected manifest version 1.1.0, got ${manifestData.version}`);
       assert.equal('update_url' in manifestData, false, 'manifest.json must not include update_url for Chrome Web Store');
       const warResources = (manifestData.web_accessible_resources || []).flatMap((r) => r.resources || []);
       assert.equal(warResources.includes('img/*'), false, 'web_accessible_resources should not include unused img/*');
@@ -2290,13 +2366,13 @@ async function main() {
         };
       });
       assert.ok(popBrand.hasImg && popBrand.src === 'icons/icon-48.png' && popBrand.loaded, `Expected loaded icons/icon-48.png logo in popup.html header, got ${JSON.stringify(popBrand)}`);
-      assert.equal(popBrand.versionText, 'v1.0.2', `Expected popup.html version badge v1.0.2, got ${popBrand.versionText}`);
+      assert.equal(popBrand.versionText, 'v1.1.0', `Expected popup.html version badge v1.1.0, got ${popBrand.versionText}`);
       await popAuditPage.close();
 
-      const zipPath = path.join(ROOT_DIR, 'dist', 'pena-v1.0.2.zip');
+      const zipPath = path.join(ROOT_DIR, 'dist', 'pena-v1.1.0.zip');
       assert.ok(fs.existsSync(zipPath), `Expected packaged CWS zip at ${zipPath}`);
       const zipStat = fs.statSync(zipPath);
-      assert.ok(zipStat.size > 100 * 1024, `Expected pena-v1.0.2.zip > 100KB, got ${zipStat.size} bytes`);
+      assert.ok(zipStat.size > 100 * 1024, `Expected pena-v1.1.0.zip > 100KB, got ${zipStat.size} bytes`);
 
       const expectedAssets = [
         ['screenshot-1-banner-highlights-sticky.png', 1280, 800],
@@ -2318,9 +2394,9 @@ async function main() {
         assert.equal(h, expH, `${fname} height mismatch: expected ${expH}, got ${h}`);
       }
 
-      record('20. Sticky Notes translucency/fade/hover-peek/expanded-only toolbar & CWS v1.0.2 package audit', true);
+      record('20. Sticky Notes translucency/fade/hover-peek/expanded-only toolbar & CWS v1.1.0 package audit', true);
     } catch (err) {
-      record('20. Sticky Notes translucency/fade/hover-peek/expanded-only toolbar & CWS v1.0.2 package audit', false, err.message);
+      record('20. Sticky Notes translucency/fade/hover-peek/expanded-only toolbar & CWS v1.1.0 package audit', false, err.message);
     }
 
     // 21. Backlog Suite: Full-Workspace JSON Export/Import, Hardened Bookmarks Parity & Upgraded Dark-Glass Studio + Redact
@@ -2688,6 +2764,626 @@ async function main() {
     } finally {
       if (layoutPage) await layoutPage.close().catch(() => {});
       if (flexPage) await flexPage.close().catch(() => {});
+    }
+
+    // 24. Design System P1–P3, Non-Blocking Chrome, Pena Moments & Capability Collections
+    let dsPopup = null;
+    let dsClock = null;
+    let dsSp = null;
+    let dsPage = null;
+    try {
+      // 24A. Popup & World Clock Pena Indigo accent (zero #0a66c2 LinkedIn blue)
+      dsPopup = await context.newPage();
+      await dsPopup.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: 'domcontentloaded' });
+      await dsPopup.waitForTimeout(300);
+      const popupCssCheck = await dsPopup.evaluate(() => {
+        const sheets = Array.from(document.styleSheets);
+        let hasLegacyBlue = false;
+        for (const s of sheets) {
+          try {
+            for (const r of Array.from(s.cssRules || [])) {
+              if (/0a66c2/i.test(r.cssText)) hasLegacyBlue = true;
+            }
+          } catch (_) {}
+        }
+        const activeTabEl = document.querySelector('.tab.active');
+        const activeTabColor = activeTabEl ? getComputedStyle(activeTabEl).color : '';
+        return { hasLegacyBlue, activeTabColor, hasReaderBtn: Boolean(document.getElementById('openReaderViewBtn')) };
+      });
+      assert.equal(popupCssCheck.hasLegacyBlue, false, 'popup.html must not contain legacy #0a66c2 LinkedIn blue');
+      assert.equal(popupCssCheck.hasReaderBtn, true, 'popup.html must expose #openReaderViewBtn');
+
+      dsClock = await context.newPage();
+      await dsClock.goto(`chrome-extension://${extId}/worldclock.html`, { waitUntil: 'domcontentloaded' });
+      await dsClock.waitForTimeout(300);
+      const clockCssCheck = await dsClock.evaluate(() => {
+        const sheets = Array.from(document.styleSheets);
+        let hasLegacyBlue = false;
+        for (const s of sheets) {
+          try {
+            for (const r of Array.from(s.cssRules || [])) {
+              if (/0a66c2/i.test(r.cssText)) hasLegacyBlue = true;
+            }
+          } catch (_) {}
+        }
+        const titleText = document.querySelector('h1, header')?.textContent || '';
+        return { hasLegacyBlue, hasGlobeEmoji: /🌍/.test(titleText) };
+      });
+      assert.equal(clockCssCheck.hasLegacyBlue, false, 'worldclock.html must not contain legacy #0a66c2');
+      assert.equal(clockCssCheck.hasGlobeEmoji, false, 'worldclock.html header must use Pena logo instead of globe emoji');
+
+      // 24B. Idle FAB gradient paused (zero idle GPU repaint) & running on hover, zero emojis in .fc-footer-utils, dark-glass dismissal modal
+      dsPage = await context.newPage();
+      await dsPage.goto(`${baseUrl}/privacy-policy.html`, { waitUntil: 'domcontentloaded' });
+      await dsPage.waitForSelector('#pena-floating-corner-host .fc-trigger', { state: 'visible', timeout: 8000 });
+      await dsPage.mouse.move(10, 10);
+      await dsPage.waitForTimeout(250);
+      const fabIdlePlayState = await dsPage.locator('#pena-floating-corner-host .fc-trigger').evaluate((el) => getComputedStyle(el).animationPlayState);
+      assert.equal(fabIdlePlayState, 'paused', `Expected idle .fc-trigger animationPlayState="paused", got "${fabIdlePlayState}"`);
+      await dsPage.locator('#pena-floating-corner-host .fc-trigger').hover();
+      await dsPage.waitForTimeout(200);
+      const fabHoverPlayState = await dsPage.locator('#pena-floating-corner-host .fc-trigger').evaluate((el) => getComputedStyle(el).animationPlayState);
+      assert.equal(fabHoverPlayState, 'running', `Expected hovered .fc-trigger animationPlayState="running", got "${fabHoverPlayState}"`);
+
+      await dsPage.locator('#pena-floating-corner-host [data-action="toggle"]').click();
+      await dsPage.waitForTimeout(200);
+      const utilInfo = await dsPage.locator('#pena-floating-corner-host .fc-footer-utils').evaluate((el) => {
+        const text = el.textContent || '';
+        const svgs = el.querySelectorAll('svg').length;
+        const hasEmoji = /[\u{1F300}-\u{1FAFF}]/u.test(text);
+        return { svgs, hasEmoji };
+      });
+      assert.ok(utilInfo.svgs >= 4, `Expected >= 4 SVG icons in .fc-footer-utils, got ${utilInfo.svgs}`);
+      assert.equal(utilInfo.hasEmoji, false, 'Expected zero emoji glyphs in .fc-footer-utils');
+
+      // Verify Reader View item exists in Floating Corner actions
+      const hasReaderAction = await dsPage.locator('#pena-floating-corner-host [data-item-id="reader"]').count();
+      assert.equal(hasReaderAction, 1, 'Expected Reader View item in Floating Corner menu');
+
+      // Pin banner, seed 2 prior dismissals so the real 3rd close click opens the dark-glass dismissal modal (no silent skip)
+      await dsPage.locator('#pena-floating-corner-host [data-util-id="pin-banner"]').click();
+      await dsPage.waitForSelector('#exl-hl-banner', { state: 'visible', timeout: 5000 });
+      await sw.evaluate(async () => {
+        await chrome.storage.local.set({
+          exl_hl_banner_dismissals: {
+            '127.0.0.1': { count: 2, dismissed: false, lastDismissed: null, modalShown: false }
+          }
+        });
+      });
+      await dsPage.locator('#exl-hl-banner .exl-hl-banner-close-btn').click();
+      await dsPage.waitForSelector('.exl-hl-dismissal-modal', { state: 'visible', timeout: 3000 });
+      const modalBg = await dsPage.locator('.exl-hl-dismissal-modal').evaluate((el) => (getComputedStyle(el).backgroundColor.match(/\d+/g) || []).map(Number));
+      assert.ok(modalBg[0] < 45 && modalBg[1] < 45 && modalBg[2] < 65, `Expected dark-glass dismissal modal, got rgb(${modalBg.join(',')})`);
+      await dsPage.locator('.exl-hl-dismissal-option[data-choice="session"]').click();
+      await dsPage.waitForTimeout(200);
+      await sw.evaluate(async () => {
+        await chrome.storage.local.remove(['exl_hl_banner_dismissals']);
+      });
+
+      // 24C. Non-blocking inline Bookmark Collection creator in Side Panel + reduced-motion Pena Moments + Capability Collections
+      dsSp = await context.newPage();
+      let unexpectedDialog = false;
+      dsSp.on('dialog', async (d) => { unexpectedDialog = true; await d.dismiss(); });
+      await dsSp.goto(`chrome-extension://${extId}/sidepanel.html`, { waitUntil: 'domcontentloaded' });
+      await dsSp.waitForTimeout(350);
+      await dsSp.locator('#tab-bookmarks').click();
+      await dsSp.locator('#btn-sp-new-collection').click();
+      await dsSp.waitForSelector('#sp-new-collection-composer:not(.hidden)', { state: 'visible', timeout: 3000 });
+      await dsSp.locator('#sp-new-collection-input').fill('Design Research');
+      await dsSp.locator('#btn-sp-new-collection-save').click();
+      await dsSp.waitForTimeout(250);
+      assert.equal(unexpectedDialog, false, 'Creating a bookmark collection must not trigger blocking window.prompt()');
+      const colNames = await dsSp.locator('#bookmarks-collection-filter option').allInnerTexts();
+      assert.ok(colNames.some((n) => n.includes('Design Research')), `Expected created "Design Research" collection in filter, got ${JSON.stringify(colNames)}`);
+
+      // Reduced motion resolution check
+      await dsSp.emulateMedia({ reducedMotion: 'reduce' });
+      const reducedRes = await dsSp.evaluate(async () => {
+        const recipe = window.PenaV2.REWARD_RECIPES['highlight-applied'];
+        const resolved = window.PenaV2.resolveReward(recipe, { rewardMode: 'balanced', particles: true });
+        await window.PenaV2.reward({ type: 'workspace-secured', title: 'Workspace Secured', milestoneKey: 'first_workspace_backup' });
+        await window.PenaV2.recordCapability('first-highlight');
+        await window.PenaV2.recordCapability('offline-reader');
+        const caps = await window.PenaV2.getCapabilityState();
+        const ms = await chrome.storage.local.get(['exl_reward_milestones_v1']);
+        return {
+          effect: resolved.effect,
+          particleCount: resolved.particleCount,
+          reduced: resolved.reduced,
+          milestonePersisted: Boolean(ms.exl_reward_milestones_v1?.first_workspace_backup),
+          hasFirstHlCap: Boolean(caps['first-highlight']),
+          hasReaderCap: Boolean(caps['offline-reader'])
+        };
+      });
+      assert.equal(reducedRes.effect, 'staticReveal', `Expected staticReveal under prefers-reduced-motion: reduce, got ${reducedRes.effect}`);
+      assert.equal(reducedRes.particleCount, 0, `Expected 0 particles under reduced motion, got ${reducedRes.particleCount}`);
+      assert.equal(reducedRes.milestonePersisted, true, 'Expected Tier 3 once-ever milestone flag persisted in exl_reward_milestones_v1');
+      assert.equal(reducedRes.hasFirstHlCap && reducedRes.hasReaderCap, true, 'Expected local Capability Collections state recorded');
+
+      // Assert Tier 3 Milestone Card rendered and dismiss it cleanly before opening Settings
+      await dsSp.waitForSelector('#pena-milestone-backdrop .pena-milestone-btn.is-primary', { state: 'visible', timeout: 3000 });
+      await dsSp.locator('#pena-milestone-backdrop .pena-milestone-btn.is-primary').click();
+      await dsSp.waitForSelector('#pena-milestone-backdrop', { state: 'detached', timeout: 3000 });
+
+      // Open Settings and assert Capability Collections render visibly
+      await dsSp.locator('#btn-open-settings').click();
+      await dsSp.waitForTimeout(250);
+      const capsText = await dsSp.locator('#sp-capability-collections').innerText();
+      assert.ok(capsText.includes('Discover') && capsText.includes('Master') && capsText.includes('Organise'), `Expected Capability Collections in Settings, got "${capsText.slice(0, 120)}"`);
+
+      record('24. Design system tokens, paused idle FAB, SVG chrome, inline composers, reduced-motion Pena Moments & Capability Collections', true);
+    } catch (err) {
+      record('24. Design system tokens, paused idle FAB, SVG chrome, inline composers, reduced-motion Pena Moments & Capability Collections', false, err.message);
+    } finally {
+      if (dsPopup) await dsPopup.close().catch(() => {});
+      if (dsClock) await dsClock.close().catch(() => {});
+      if (dsSp) await dsSp.close().catch(() => {});
+      if (dsPage) await dsPage.close().catch(() => {});
+    }
+
+    // 25. Phase 1: Multi-Strategy Anchoring (Cross-Tag, Tier 2 Re-Anchor, Tier 3 Changed, Tier 4 Orphan), #Tags, Color Meanings, Page Summary & Dual-Note Bugfix
+    let p1Page = null;
+    let p1Sp = null;
+    const articleUrl = `${baseUrl}/article-v1.html`;
+    try {
+      await sw.evaluate(async () => {
+        await chrome.storage.sync.set({
+          highlighterStyle: 'pill',
+          highlighterEnabled: true,
+          exl_archive_settings: { autoSaveOnHighlight: true, includeThumbnail: false, retentionDays: 0, excludedDomains: [] }
+        });
+      });
+
+      p1Page = await context.newPage();
+      await p1Page.goto(articleUrl, { waitUntil: 'domcontentloaded' });
+      await p1Page.waitForSelector('#pena-floating-corner-host .fc-trigger', { state: 'visible', timeout: 8000 });
+      await p1Page.waitForTimeout(400);
+
+      // 25A. Cross-tag selection spanning <strong> + text + <a> + text + <code>
+      const crossSelected = await p1Page.evaluate(() => {
+        const strongNode = document.getElementById('art-strong')?.firstChild;
+        const codeNode = document.getElementById('art-code')?.firstChild;
+        if (!strongNode || !codeNode) return null;
+        const range = document.createRange();
+        range.setStart(strongNode, 0);
+        range.setEnd(codeNode, codeNode.textContent.length);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        const rect = range.getBoundingClientRect();
+        return { text: sel.toString(), x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      });
+      assert.ok(crossSelected && crossSelected.text.includes('multi-strategy anchoring') && crossSelected.text.includes('inline code tokens'), 'Failed cross-tag range selection');
+      await p1Page.evaluate(({ x, y }) => {
+        document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x - 8, clientY: y }));
+        document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y }));
+      }, crossSelected);
+      await p1Page.waitForSelector('#pena-highlighter-overlay-host [data-action="color"][data-color="amber"]', { state: 'visible', timeout: 5000 });
+      await p1Page.locator('#pena-highlighter-overlay-host [data-action="color"][data-color="amber"]').click();
+      await p1Page.waitForTimeout(450);
+
+      // Attach a note + #tag inside Popup Bar Note Drawer
+      await p1Page.locator('#pena-highlighter-overlay-host [data-action="toggle-note"]').click();
+      await p1Page.waitForSelector('#pena-highlighter-overlay-host .note-ta', { state: 'visible', timeout: 4000 });
+      await p1Page.waitForTimeout(100);
+      await p1Page.locator('#pena-highlighter-overlay-host .note-ta').fill('Cross-tag resilience check');
+      await p1Page.locator('#pena-highlighter-overlay-host .tag-input').fill('research');
+      await p1Page.locator('#pena-highlighter-overlay-host .tag-input').press('Enter');
+      await p1Page.waitForSelector('#pena-highlighter-overlay-host .tag-chip', { state: 'visible', timeout: 3000 });
+      await p1Page.locator('#pena-highlighter-overlay-host [data-action="save-note"]').click();
+      await p1Page.waitForTimeout(450);
+
+      const crossSpanCheck = await p1Page.evaluate(() => {
+        const spans = Array.from(document.querySelectorAll('#art-p1 .exl-hl-highlight'));
+        const ids = new Set(spans.map((s) => s.dataset.highlightId));
+        return { spanCount: spans.length, uniqueIds: ids.size, firstId: spans[0]?.dataset.highlightId || null };
+      });
+      assert.ok(crossSpanCheck.spanCount >= 3 && crossSpanCheck.uniqueIds === 1, `Expected >= 3 wrapped spans sharing 1 highlight ID across <strong>/<a>/<code>, got ${JSON.stringify(crossSpanCheck)}`);
+
+      // Create a 2nd highlight on #art-p2 (for Tier 3 fuzzy changed test) and 3rd on #art-p4 (for Tier 4 orphan test)
+      await triggerSelectionPopup(p1Page, '#art-p2', 'local archival snapshots preserve the exact original wording');
+      await p1Page.locator('#pena-highlighter-overlay-host [data-action="color"][data-color="emerald"]').click();
+      await p1Page.waitForTimeout(350);
+
+      await triggerSelectionPopup(p1Page, '#art-p4', 'removable closing sentence verifies orphan settling behavior');
+      await p1Page.locator('#pena-highlighter-overlay-host [data-action="color"][data-color="sky"]').click();
+      await p1Page.waitForTimeout(500);
+
+      // 25B. Reload page with unchanged HTML -> verify cross-tag highlight restores cleanly (Tier 1 live)
+      await p1Page.reload({ waitUntil: 'domcontentloaded' });
+      await p1Page.waitForSelector('#art-p1 .exl-hl-highlight', { state: 'visible', timeout: 8000 });
+      await p1Page.waitForTimeout(300);
+
+      // Flip live server HTML to mutated v2:
+      // - #art-p1 wrapped inside <section class="redesign-wrapper"><div class="inner-wrap"> (Tier 2 re-anchor!)
+      // - #art-p2 edited ("exact original wording" -> "updated original wording", Tier 3 fuzzy changed + drift!)
+      // - #art-p4 removed completely (Tier 4 orphaned after 3.5s settle!)
+      setArticleMutated(true);
+      await p1Page.reload({ waitUntil: 'domcontentloaded' });
+      await p1Page.waitForSelector('#art-p1 .exl-hl-highlight', { state: 'visible', timeout: 8000 });
+      await p1Page.waitForSelector('#art-p2 .exl-hl-highlight.exl-hl-changed', { state: 'visible', timeout: 8000 });
+      // Wait for Tier 4 3.5s orphan settle timer + storage flush
+      await p1Page.waitForTimeout(4200);
+      setArticleMutated(false);
+
+      const tierCheck = await sw.evaluate(async (u) => {
+        const all = await chrome.storage.local.get(null);
+        const stored = [];
+        for (const [k, raw] of Object.entries(all || {})) {
+          if (k.startsWith('exl_highlights_v') && k.endsWith(`_${u}`) && raw && typeof raw === 'object') {
+            const list = Array.isArray(raw) ? raw : Object.values(raw);
+            stored.push(...list);
+          }
+        }
+        const p1Hl = stored.find((h) => (h.originalText || h.text || '').includes('multi-strategy anchoring'));
+        const p2Hl = stored.find((h) => (h.originalText || h.text || '').includes('exact original wording'));
+        const p4Hl = stored.find((h) => (h.originalText || h.text || '').includes('removable closing sentence'));
+        return {
+          p1Status: p1Hl?.anchorStatus || null,
+          p1Note: p1Hl?.note || '',
+          p1Tags: p1Hl?.tags || [],
+          p2Status: p2Hl?.anchorStatus || null,
+          p2OriginalPreserved: Boolean(p2Hl?.originalText?.includes('exact original wording')),
+          p2LiveChanged: Boolean(p2Hl?.liveText?.includes('updated original wording')),
+          p4Status: p4Hl?.anchorStatus || null
+        };
+      }, articleUrl);
+      assert.ok(['live', 'reanchored'].includes(tierCheck.p1Status), `Expected Tier 2 re-anchoring after wrapper mutation, got ${JSON.stringify(tierCheck)}`);
+      assert.equal(tierCheck.p2Status, 'changed', `Expected Tier 3 fuzzy "changed" status on real page reload, got ${JSON.stringify(tierCheck)}`);
+      assert.equal(tierCheck.p2OriginalPreserved, true, 'Tier 3 must preserve originalText intact');
+      assert.equal(tierCheck.p2LiveChanged, true, 'Tier 3 must detect updated liveText');
+      assert.equal(tierCheck.p4Status, 'orphaned', `Expected Tier 4 "orphaned" after 3.5s settle, got ${JSON.stringify(tierCheck)}`);
+      assert.ok(tierCheck.p1Tags.includes('research'), `Expected #research tag persisted, got ${JSON.stringify(tierCheck)}`);
+
+      // 25C. Side Panel: 2 distinct Page Notes (utils/storage.js id:null bugfix), Custom Color Meanings, Page Summary Note, Library Filters, Batch-Tag, Group-by-Page, LocalDb.highlights sync
+      p1Sp = await context.newPage();
+      await p1Sp.goto(`chrome-extension://${extId}/sidepanel.html`, { waitUntil: 'domcontentloaded' });
+      await p1Sp.waitForTimeout(350);
+
+      // Save 2 distinct Page Notes on the same URL via Storage.saveNote (direct regression check for id: null bug)
+      const notesCount = await p1Sp.evaluate(async (u) => {
+        await Storage.saveNote(u, { id: null, title: 'Note Alpha', content: 'First note body' });
+        await Storage.saveNote(u, { id: null, title: 'Note Beta', content: 'Second note body' });
+        const list = await Storage.getNotes(u);
+        return { count: list.length, titles: list.map((n) => n.title), uniqueIds: new Set(list.map((n) => n.id)).size };
+      }, articleUrl);
+      assert.equal(notesCount.count, 2, `Expected 2 distinct page notes (id: null bugfix), got ${JSON.stringify(notesCount)}`);
+      assert.equal(notesCount.uniqueIds, 2, 'Expected 2 distinct UUIDs for notes saved with id: null');
+
+      // Save Page Summary Note
+      await p1Sp.evaluate(async (u) => {
+        await Storage.savePageSummaryNote(u, 'Key synthesis: 4-tier anchoring preserves highlights across redesigns.');
+      }, articleUrl);
+
+      // Customize Color Meaning (amber -> Thesis)
+      await p1Sp.locator('#btn-open-settings').click();
+      await p1Sp.waitForTimeout(250);
+      await p1Sp.locator('#sp-color-meanings-grid input[data-sp-color-key="amber"]').fill('Thesis');
+      await p1Sp.locator('#btn-save-sp-meanings').click();
+      await p1Sp.waitForTimeout(250);
+
+      // Open Highlights tab in All Sites scope -> verify filter by #research, Status filter, Group-by-Page, Batch Tag
+      await p1Sp.locator('#tab-highlights').click();
+      await p1Sp.locator('#highlights-scope').selectOption('all');
+      await p1Sp.waitForTimeout(350);
+
+      // Filter by #research tag
+      await p1Sp.locator('#hl-tag-filter').selectOption('research');
+      await p1Sp.waitForTimeout(200);
+      const taggedCards = await p1Sp.locator('#highlights-list .hl-card').count();
+      assert.ok(taggedCards >= 1, 'Expected >= 1 highlight when filtering by #research tag');
+      const cardTextWithMeaning = await p1Sp.locator('#highlights-list .hl-card').first().innerText();
+      assert.ok(cardTextWithMeaning.includes('Thesis'), `Expected customized Color Meaning "Thesis" on amber card, got "${cardTextWithMeaning}"`);
+
+      // Reset tag filter -> test Batch Tag on visible changed highlight
+      await p1Sp.locator('#hl-tag-filter').selectOption('all');
+      await p1Sp.locator('#hl-status-filter').selectOption('changed');
+      await p1Sp.waitForTimeout(200);
+      assert.ok((await p1Sp.locator('#highlights-list .hl-card').count()) >= 1, 'Expected >= 1 highlight under status="changed" filter');
+      await p1Sp.locator('#btn-hl-batch-tag').click();
+      await p1Sp.locator('#hl-batch-tag-input').fill('needs-review');
+      await p1Sp.locator('#btn-hl-batch-tag-apply').click();
+      await p1Sp.waitForTimeout(300);
+      const batchTaggedText = await p1Sp.locator('#highlights-list .hl-card').first().innerText();
+      assert.ok(batchTaggedText.includes('#needs-review'), `Expected batch-applied #needs-review tag, got "${batchTaggedText}"`);
+
+      // Toggle Group by Page
+      await p1Sp.locator('#hl-status-filter').selectOption('all');
+      await p1Sp.locator('#btn-hl-group-page').click();
+      await p1Sp.waitForTimeout(200);
+      assert.ok((await p1Sp.locator('#highlights-list .sp-page-group-header').count()) >= 1, 'Expected grouped page headers when Group by Page is active');
+
+      // Verify LocalDb.highlights received synced records
+      const idbHlCount = await p1Sp.evaluate(async (u) => {
+        const rows = await LocalDb.getHighlightsByUrl(u);
+        return rows.length;
+      }, articleUrl);
+      assert.ok(idbHlCount >= 1, `Expected >= 1 highlight mirrored to LocalDb.highlights, got ${idbHlCount}`);
+
+      record('25. Phase 1: Cross-tag anchoring, Tier 2/3/4 restoration, #tags, Color Meanings, Page Summary, Dual-Note bugfix & Library', true);
+    } catch (err) {
+      record('25. Phase 1: Cross-tag anchoring, Tier 2/3/4 restoration, #tags, Color Meanings, Page Summary, Dual-Note bugfix & Library', false, err.message);
+    } finally {
+      if (p1Page) await p1Page.close().catch(() => {});
+      if (p1Sp) await p1Sp.close().catch(() => {});
+    }
+
+    // 26. Phase 2: LocalDb v3 Auto-Archive & Hash Dedup, SensitivePageGuard, Word-Level Diff Drawer (Keep Both v2), Storage Manager & Backup Reminder
+    let p2BankPage = null;
+    let p2Sp = null;
+    let savedV1Id = null;
+    try {
+      // 26A. Verify /article-v1.html auto-saved 1 deduplicated page_version in LocalDb v3
+      const v1List = await sw.evaluate(async (u) => {
+        return await LocalDb.getPageVersionsByUrl(u);
+      }, articleUrl);
+      assert.equal(v1List.length, 1, `Expected exactly 1 hash-deduplicated page_version for ${articleUrl}, got ${v1List.length}`);
+      assert.ok(v1List[0].wordCount >= 30 && v1List[0].contentHash && v1List[0].sanitizedHtml.includes('Resilient Web Knowledge Systems'), 'Expected clean sanitized snapshot with wordCount & contentHash');
+      savedV1Id = v1List[0].versionId;
+
+      // 26B. Verify SensitivePageGuard blocks auto-archiving on /banking-login.html
+      const bankUrl = `${baseUrl}/banking-login.html`;
+      p2BankPage = await context.newPage();
+      await p2BankPage.goto(bankUrl, { waitUntil: 'domcontentloaded' });
+      await p2BankPage.waitForSelector('#pena-floating-corner-host .fc-trigger', { state: 'visible', timeout: 8000 });
+      await p2BankPage.waitForTimeout(300);
+      await triggerSelectionPopup(p2BankPage, '#bank-p1', 'confidential banking credentials');
+      await p2BankPage.locator('#pena-highlighter-overlay-host [data-action="color"][data-color="amber"]').click();
+      await p2BankPage.waitForTimeout(500);
+
+      const bankVersions = await sw.evaluate(async (u) => LocalDb.getPageVersionsByUrl(u), bankUrl);
+      assert.equal(bankVersions.length, 0, `SensitivePageGuard must block auto-archiving on /banking-login.html, found ${bankVersions.length} versions`);
+
+      // 26C. Trigger non-destructive drift via CHECK_PAGE_VERSION -> open Diff Drawer -> Keep Both (Save v2)
+      const driftResp = await sw.evaluate(async (u) => {
+        const versions = await LocalDb.getPageVersionsByUrl(u);
+        const latest = versions[0];
+        const modifiedText = 'When a publisher updates a paragraph on a living webpage, local archival snapshots preserve the revised original wording alongside a clean offline reading copy.';
+        const flagged = {
+          ...latest,
+          driftDetectedAt: Date.now(),
+          pendingLiveSnapshot: {
+            title: latest.title,
+            contentHash: 'sha256_drifted_v2_test_hash',
+            plainText: modifiedText,
+            sanitizedHtml: `<p>${modifiedText}</p>`,
+            blocks: [{ tag: 'p', text: modifiedText }],
+            wordCount: 24,
+            capturedAt: Date.now()
+          }
+        };
+        await LocalDb.putPageVersion(flagged);
+        return flagged.versionId;
+      }, articleUrl);
+      assert.ok(driftResp, 'Failed seeding drifted snapshot');
+
+      // Also seed a synthetic domain version to verify Per-Site Delete Archive without deleting articleUrl v1/v2
+      await sw.evaluate(async () => {
+        await LocalDb.putPageVersion({
+          versionId: 'pv_delete_site_test',
+          versionNumber: 1,
+          pageUrl: 'https://disposable-archive.example/post',
+          domain: 'disposable-archive.example',
+          title: 'Disposable Archive Post',
+          wordCount: 50,
+          contentHash: 'sha256_disposable',
+          plainText: 'Disposable archive text.',
+          sanitizedHtml: '<p>Disposable archive text.</p>',
+          blocks: [{ tag: 'p', text: 'Disposable archive text.' }],
+          capturedAt: Date.now()
+        });
+      });
+
+      // Seed overdue backup metadata (20 days ago) for Periodic Backup Reminder test
+      await sw.evaluate(async () => {
+        await chrome.storage.local.set({
+          exl_backup_meta: {
+            lastBackupAt: Date.now() - 20 * 24 * 60 * 60 * 1000,
+            itemCountAtLastBackup: 0,
+            snoozedUntil: 0,
+            frequencyDays: 14
+          }
+        });
+      });
+
+      p2Sp = await context.newPage();
+      await p2Sp.goto(`chrome-extension://${extId}/sidepanel.html`, { waitUntil: 'domcontentloaded' });
+      await p2Sp.waitForTimeout(450);
+
+      // Assert Periodic Backup Reminder banner is visible, then snooze it and verify hidden
+      await p2Sp.waitForSelector('#sp-backup-reminder:not(.hidden)', { state: 'visible', timeout: 4000 });
+      await p2Sp.locator('#btn-sp-backup-snooze').click();
+      await p2Sp.waitForTimeout(200);
+      assert.equal(await p2Sp.locator('#sp-backup-reminder').evaluate((e) => e.classList.contains('hidden')), true, 'Expected Periodic Backup Reminder hidden after Snooze 7d');
+
+      // Open Highlights -> click Compare Changes on changed card -> verify word-level <ins>/<del> -> Keep Both (v2)
+      await p2Sp.locator('#tab-highlights').click();
+      await p2Sp.locator('#highlights-scope').selectOption('all');
+      await p2Sp.locator('#hl-status-filter').selectOption('changed');
+      await p2Sp.waitForTimeout(300);
+      await p2Sp.locator('#highlights-list .btn-hl-compare').first().click();
+      await p2Sp.waitForSelector('#sp-diff-drawer:not(.hidden)', { state: 'visible', timeout: 4000 });
+      const diffCheck = await p2Sp.locator('#sp-diff-render').evaluate((el) => ({
+        insCount: el.querySelectorAll('ins.pena-diff-ins').length,
+        delCount: el.querySelectorAll('del.pena-diff-del').length
+      }));
+      assert.ok(diffCheck.insCount >= 1 && diffCheck.delCount >= 1, `Expected word-level <ins> and <del> diff tokens, got ${JSON.stringify(diffCheck)}`);
+
+      await p2Sp.locator('#btn-diff-keep-both').click();
+      await p2Sp.waitForTimeout(350);
+      const vAfterKeepBoth = await sw.evaluate(async (u) => LocalDb.getPageVersionsByUrl(u), articleUrl);
+      assert.equal(vAfterKeepBoth.length, 2, `Expected 2 versions (v1 + v2) after Keep Both, got ${vAfterKeepBoth.length}`);
+
+      // Open Settings -> verify Segmented Storage Bar & Per-Site Delete Archive for disposable-archive.example
+      await p2Sp.locator('#btn-open-settings').click();
+      await p2Sp.waitForTimeout(450);
+      const storageSegments = await p2Sp.locator('#sp-storage-bar .sp-storage-seg').count();
+      assert.ok(storageSegments >= 1, `Expected segmented storage bar to render segments, got ${storageSegments}`);
+      const delSiteBtn = p2Sp.locator('#sp-storage-sites-list .sp-storage-site-row[data-site-domain="disposable-archive.example"] .btn-purge-site');
+      await delSiteBtn.waitFor({ state: 'visible', timeout: 4000 });
+      await delSiteBtn.click();
+      await p2Sp.waitForTimeout(350);
+      const remainingDisposable = await sw.evaluate(async () => LocalDb.getPageVersionsByDomain('disposable-archive.example'));
+      assert.equal(remainingDisposable.length, 0, `Expected disposable-archive.example snapshots deleted, found ${remainingDisposable.length}`);
+
+      record('26. Phase 2: Auto-archive + hash dedup, SensitivePageGuard, word-level Diff Drawer (Keep Both v2), Storage Manager & Backup Reminder', true);
+    } catch (err) {
+      record('26. Phase 2: Auto-archive + hash dedup, SensitivePageGuard, word-level Diff Drawer (Keep Both v2), Storage Manager & Backup Reminder', false, err.message);
+    } finally {
+      if (p2BankPage) await p2BankPage.close().catch(() => {});
+      if (p2Sp) await p2Sp.close().catch(() => {});
+    }
+
+    // 27. Phase 3: Offline Reader View (Sepia/Width, Version Diff, Live Highlight Sync), Per-Page MD / CSV / Archival HTML & Zero-AI Daily Recap
+    let readerPage = null;
+    let p3Sp = null;
+    try {
+      assert.ok(savedV1Id, 'Requires savedV1Id from Test 26');
+      readerPage = await context.newPage();
+      const readerErrors = [];
+      readerPage.on('pageerror', (e) => readerErrors.push(e.message));
+      await readerPage.goto(`chrome-extension://${extId}/reader.html?versionId=${encodeURIComponent(savedV1Id)}`, { waitUntil: 'domcontentloaded' });
+      await readerPage.waitForSelector('#reader-title', { state: 'visible', timeout: 5000 });
+      await readerPage.waitForTimeout(350);
+
+      const readerInit = await readerPage.evaluate(() => ({
+        title: document.getElementById('reader-title')?.textContent?.trim() || '',
+        hash: document.getElementById('reader-content-hash')?.textContent?.trim() || '',
+        articleText: document.getElementById('reader-article')?.textContent || '',
+        versionOptions: document.querySelectorAll('#reader-version-select option').length
+      }));
+      assert.ok(readerInit.title.includes('Resilient Web Knowledge Systems'), `Expected offline title, got "${readerInit.title}"`);
+      assert.ok(readerInit.hash.length >= 8, `Expected provenance hash pill, got "${readerInit.hash}"`);
+      assert.ok(readerInit.articleText.includes('Researchers can inspect word-level differences'), 'Expected archived article body in Reader View');
+      assert.equal(readerInit.versionOptions, 2, `Expected 2 versions in Reader selector (v1 & v2), got ${readerInit.versionOptions}`);
+
+      // Switch to Sepia theme & Wide width -> reload and verify persistence
+      await readerPage.locator('[data-reader-theme-btn="sepia"]').click();
+      await readerPage.locator('[data-reader-width-btn="wide"]').click();
+      await readerPage.waitForTimeout(250);
+      await readerPage.reload({ waitUntil: 'domcontentloaded' });
+      await readerPage.waitForTimeout(300);
+      const persistedPrefs = await readerPage.evaluate(() => ({
+        theme: document.documentElement.getAttribute('data-reader-theme'),
+        width: document.documentElement.getAttribute('data-reader-width')
+      }));
+      assert.deepEqual(persistedPrefs, { theme: 'sepia', width: 'wide' }, `Expected persisted sepia/wide Reader prefs, got ${JSON.stringify(persistedPrefs)}`);
+
+      // Compare Versions inline diff in Reader View
+      await readerPage.locator('#reader-compare-btn').click();
+      await readerPage.waitForSelector('#reader-diff-panel:not(.hidden)', { state: 'visible', timeout: 3000 });
+      const readerDiffHtml = await readerPage.locator('#reader-diff-body').innerHTML();
+      assert.ok(readerDiffHtml.includes('pena-diff-ins') || readerDiffHtml.includes('pena-diff-del'), 'Expected inline version diff markup in Reader View');
+      await readerPage.locator('#reader-diff-close').click();
+
+      // Highlight inside Reader View and verify sync back to chrome.storage.local + LocalDb.highlights
+      const readerSel = await readerPage.evaluate(() => {
+        const art = document.getElementById('reader-article');
+        const phrase = 'export structured Markdown or self-contained archival HTML';
+        const walker = document.createTreeWalker(art, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          const idx = node.nodeValue.indexOf(phrase);
+          if (idx >= 0) {
+            // Scroll target paragraph into viewport center first so overlay does not auto-hide out-of-viewport
+            node.parentElement?.scrollIntoView({ behavior: 'instant', block: 'center' });
+            const r = document.createRange();
+            r.setStart(node, idx);
+            r.setEnd(node, idx + phrase.length);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(r);
+            const rect = r.getBoundingClientRect();
+            return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+          }
+        }
+        return null;
+      });
+      assert.ok(readerSel, 'Failed selecting text inside #reader-article');
+      await readerPage.locator('#reader-article').dispatchEvent('mouseup', { clientX: readerSel.x, clientY: readerSel.y });
+      await readerPage.waitForSelector('#pena-highlighter-overlay-host [data-action="color"][data-color="violet"]', { state: 'visible', timeout: 4000 });
+      await readerPage.waitForTimeout(220);
+      await readerPage.locator('#pena-highlighter-overlay-host [data-action="color"][data-color="violet"]').click();
+      await readerPage.waitForTimeout(450);
+
+      const syncedFromReader = await sw.evaluate(async (u) => {
+        const all = await chrome.storage.local.get(null);
+        const localHls = [];
+        for (const [k, raw] of Object.entries(all || {})) {
+          if (k.startsWith('exl_highlights_v') && k.endsWith(`_${u}`) && raw && typeof raw === 'object') {
+            localHls.push(...(Array.isArray(raw) ? raw : Object.values(raw)));
+          }
+        }
+        const idbHls = await LocalDb.getHighlightsByUrl(u);
+        return {
+          inLocal: localHls.some((h) => (h.text || '').includes('export structured Markdown')),
+          inIdb: idbHls.some((h) => (h.text || '').includes('export structured Markdown'))
+        };
+      }, articleUrl);
+      assert.equal(syncedFromReader.inLocal, true, 'Highlight created in Reader View must sync back to chrome.storage.local');
+      assert.equal(syncedFromReader.inIdb, true, 'Highlight created in Reader View must sync back to LocalDb.highlights');
+
+      // Verify Per-Page Markdown, Copy Markdown Quotes, RFC-4180 CSV & Self-Contained Archival HTML builders
+      const exportChecks = await readerPage.evaluate(async (u) => {
+        const versions = await LocalDb.getPageVersionsByUrl(u);
+        const all = await chrome.storage.local.get(null);
+        const hls = [];
+        for (const [k, raw] of Object.entries(all || {})) {
+          if (k.startsWith('exl_highlights_v') && k.endsWith(`_${u}`) && raw && typeof raw === 'object') {
+            hls.push(...(Array.isArray(raw) ? raw : Object.values(raw)));
+          }
+        }
+        const summary = await Storage.getPageSummaryNote(u);
+        const md = await ExportImport.buildPageMarkdown(u, { title: 'Resilient Web Knowledge Systems', highlights: hls, summaryNote: summary?.content || '' });
+        const quotes = ExportImport.formatHighlightsAsMarkdownQuotes(hls);
+        const csv = await ExportImport.buildHighlightsCSV(hls);
+        const html = ExportImport.buildArchivalHTML({ url: u, title: 'Resilient Web Knowledge Systems', versionRecord: versions[0], highlights: hls, summaryNote: summary?.content || '' });
+        return {
+          mdHasFrontmatter: md.startsWith('---') && md.includes('url:') && md.includes('Key synthesis:'),
+          quotesHasBlockquote: quotes.includes('> '),
+          csvHasHeader: csv.startsWith('Date,Title,URL,Domain,Layer,Color Meaning'),
+          csvRowCount: csv.split('\r\n').length,
+          htmlHasHashAndArticle: html.includes('<!DOCTYPE html>') && html.includes(versions[0].contentHash) && html.includes('Resilient Web Knowledge Systems')
+        };
+      }, articleUrl);
+      assert.equal(exportChecks.mdHasFrontmatter, true, `Per-Page Markdown missing YAML frontmatter or summary: ${JSON.stringify(exportChecks)}`);
+      assert.equal(exportChecks.quotesHasBlockquote, true, 'Copy Markdown Quotes missing blockquote syntax');
+      assert.equal(exportChecks.csvHasHeader && exportChecks.csvRowCount >= 2, true, `RFC-4180 CSV builder invalid: ${JSON.stringify(exportChecks)}`);
+      assert.equal(exportChecks.htmlHasHashAndArticle, true, 'Self-Contained Archival HTML missing content hash or article body');
+      assert.equal(readerErrors.length, 0, `reader.html threw errors: ${readerErrors.join('; ')}`);
+
+      // Verify Zero-AI Daily Recap in Side Panel (All Sites scope) + Mark Reviewed updates lastReviewedAt
+      p3Sp = await context.newPage();
+      await p3Sp.goto(`chrome-extension://${extId}/sidepanel.html`, { waitUntil: 'domcontentloaded' });
+      await p3Sp.waitForTimeout(350);
+      await p3Sp.locator('#tab-highlights').click();
+      await p3Sp.locator('#highlights-scope').selectOption('all');
+      await p3Sp.waitForSelector('#sp-daily-recap:not(.hidden)', { state: 'visible', timeout: 4000 });
+      const recapRow = p3Sp.locator('#sp-daily-recap-list .sp-recap-item').first();
+      await recapRow.waitFor({ state: 'visible', timeout: 3000 });
+      const reviewedHlId = await recapRow.getAttribute('data-recap-id');
+      await recapRow.locator('.btn-recap-reviewed').click();
+      await p3Sp.waitForTimeout(300);
+
+      const reviewedPersisted = await sw.evaluate(async (id) => {
+        const all = await chrome.storage.local.get(null);
+        for (const [k, v] of Object.entries(all)) {
+          if (k.startsWith('exl_highlights_') && v && typeof v === 'object') {
+            const list = Array.isArray(v) ? v : Object.values(v);
+            const hit = list.find((h) => h && h.id === id);
+            if (hit && hit.lastReviewedAt) return true;
+          }
+        }
+        return false;
+      }, reviewedHlId);
+      assert.equal(reviewedPersisted, true, `Expected Mark Reviewed on Daily Recap to persist lastReviewedAt for ${reviewedHlId}`);
+
+      record('27. Phase 3: Offline Reader View (Sepia/Wide, Diff, Live Highlight Sync), MD/CSV/Archival HTML exports & Zero-AI Daily Recap', true);
+    } catch (err) {
+      record('27. Phase 3: Offline Reader View (Sepia/Wide, Diff, Live Highlight Sync), MD/CSV/Archival HTML exports & Zero-AI Daily Recap', false, err.message);
+    } finally {
+      if (readerPage) await readerPage.close().catch(() => {});
+      if (p3Sp) await p3Sp.close().catch(() => {});
     }
   } finally {
     if (context) await context.close().catch(() => {});

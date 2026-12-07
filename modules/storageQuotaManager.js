@@ -76,7 +76,7 @@ const StorageQuotaManager = (function() {
         if (key.startsWith('exl_screenshots_')) {
           breakdown.screenshots += sizeBytes;
           breakdown.itemCount.screenshots++;
-        } else if (key.startsWith('exl_notes_') || key.startsWith('stickyNotes_')) {
+        } else if (key.startsWith('exl_notes_') || key.startsWith('stickyNotes_') || key === 'notes_map') {
           breakdown.notes += sizeBytes;
           breakdown.itemCount.notes++;
         } else if (key.startsWith('exl_highlights_') || key.startsWith('highlights_')) {
@@ -85,7 +85,7 @@ const StorageQuotaManager = (function() {
         } else if (key.startsWith('caseData_') || key.startsWith('cache_')) {
           breakdown.cache += sizeBytes;
           breakdown.itemCount.cache++;
-        } else if (key.startsWith('settings_') || key === 'userPreferences') {
+        } else if (key.startsWith('settings_') || key === 'userPreferences' || key.startsWith('exl_layers_') || key.startsWith('exl_active_layer_') || key.startsWith('exl_bookmark')) {
           breakdown.settings += sizeBytes;
         } else if (key === 'exl_bannerMessages') {
           breakdown.bannerMessages += sizeBytes;
@@ -638,6 +638,47 @@ const StorageQuotaManager = (function() {
     setInterval(checkQuota, 5 * 60 * 1000);
   }
 
+  /**
+   * Prune unpinned saved page versions older than retentionDays that have zero active highlights
+   */
+  async function applyRetentionPolicy(retentionDays) {
+    const days = Number(retentionDays) || 0;
+    if (days <= 0 || typeof LocalDb === 'undefined' || typeof LocalDb.getAllPageVersions !== 'function') {
+      return { deletedCount: 0 };
+    }
+    const cutoff = Date.now() - days * 86400000;
+    const [versions, dbHls, allLocal] = await Promise.all([
+      LocalDb.getAllPageVersions().catch(() => []),
+      LocalDb.getAllHighlights ? LocalDb.getAllHighlights().catch(() => []) : Promise.resolve([]),
+      chrome.storage?.local ? chrome.storage.local.get(null).catch(() => ({})) : Promise.resolve({})
+    ]);
+
+    const urlsWithHighlights = new Set();
+    for (const h of dbHls || []) {
+      if (h && (h.pageUrl || h.url)) urlsWithHighlights.add(h.pageUrl || h.url);
+    }
+    for (const [k, v] of Object.entries(allLocal || {})) {
+      if (k.startsWith('exl_highlights_') && k !== 'exl_highlighter_storage_version' && v && typeof v === 'object') {
+        const items = Array.isArray(v) ? v : Object.values(v);
+        if (items.length > 0) {
+          for (const h of items) {
+            if (h && (h.pageUrl || h.url)) urlsWithHighlights.add(h.pageUrl || h.url);
+          }
+        }
+      }
+    }
+
+    let deletedCount = 0;
+    for (const ver of versions || []) {
+      if (!ver || ver.pinned) continue;
+      if ((ver.capturedAt || 0) < cutoff && !urlsWithHighlights.has(ver.pageUrl)) {
+        await LocalDb.deletePageVersion(ver.versionId).catch(() => {});
+        deletedCount++;
+      }
+    }
+    return { deletedCount };
+  }
+
   // Public API
   return {
     init,
@@ -647,6 +688,7 @@ const StorageQuotaManager = (function() {
     canStoreBannerMessage,
     getBannerMessagesSize,
     performAutoCleanup,
+    applyRetentionPolicy,
     getScreenshotList,
     deleteScreenshot,
     deleteScreenshots,

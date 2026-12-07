@@ -6,20 +6,40 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="preact-modules/worldclock-tailwind.css">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    :root {
+      --pena-bg: #0b0f19;
+      --pena-surface: #131724;
+      --pena-surface-elevated: #1b2234;
+      --pena-subtle: rgba(255, 255, 255, 0.06);
+      --pena-hover: rgba(255, 255, 255, 0.12);
+      --pena-border: rgba(255, 255, 255, 0.10);
+      --pena-border-strong: rgba(255, 255, 255, 0.18);
+      --pena-text: #f8fafc;
+      --pena-text-secondary: #cbd5e1;
+      --pena-text-muted: #94a3b8;
+      --pena-accent: #6366f1;
+      --pena-accent-hover: #4f46e5;
+      --pena-accent-soft: rgba(99, 102, 241, 0.22);
+      --pena-accent-text: #c7d2fe;
+      --pena-success: #34d399;
+      --pena-warning: #fbbf24;
+      --pena-danger: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; }
     html { width: 420px; max-height: 580px; }
     html.is-clock-wide { width: 760px; max-height: 600px; }
     body {
-      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-      color: #f8fafc;
+      background: var(--pena-bg);
+      color: var(--pena-text);
       padding: 16px;
       overflow-y: auto;
+      -webkit-font-smoothing: antialiased;
     }
     .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     .header h1 {
       font-size: 17px;
@@ -44,12 +64,53 @@
       padding: 2px 8px;
       border-radius: 999px;
       font-weight: 600;
+      font-variant-numeric: tabular-nums;
     }
+    .popup-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      font-size: 11.5px;
+      line-height: 1.4;
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.32);
+      color: #fef3c7;
+    }
+    .popup-banner.is-recap {
+      background: var(--pena-accent-soft);
+      border-color: rgba(129, 140, 248, 0.38);
+      color: var(--pena-accent-text);
+    }
+    .popup-banner.hidden { display: none; }
+    .popup-banner-actions {
+      display: inline-flex;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .popup-mini-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.1);
+      color: #f8fafc;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 140ms ease, transform 80ms ease;
+    }
+    .popup-mini-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .popup-mini-btn.is-pri { background: var(--pena-accent-hover); border-color: var(--pena-accent); }
+    .popup-mini-btn.is-pri:hover { background: var(--pena-accent); }
     .tabs {
       display: flex;
       gap: 6px;
       margin-bottom: 14px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      border-bottom: 1px solid var(--pena-border);
       padding-bottom: 6px;
     }
     .tab {
@@ -57,51 +118,56 @@
       padding: 7px 8px;
       background: transparent;
       border: none;
-      color: #94a3b8;
+      color: var(--pena-text-muted);
       cursor: pointer;
       font-size: 12.5px;
       font-weight: 600;
-      border-radius: 6px;
-      transition: all 0.15s ease;
+      border-radius: 7px;
+      transition: background-color 140ms ease, color 140ms ease;
     }
-    .tab:hover { color: #f8fafc; background: rgba(255, 255, 255, 0.06); }
-    .tab.active { color: #ffffff; background: #0a66c2; }
+    .tab:hover { color: var(--pena-text); background: var(--pena-subtle); }
+    .tab.active { color: #ffffff; background: var(--pena-accent-hover); }
     .tab-content { display: none; }
     .tab-content.active { display: block; }
     .card {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 8px;
+      background: var(--pena-surface);
+      border: 1px solid var(--pena-border);
+      border-radius: 12px;
       padding: 12px;
       margin-bottom: 12px;
     }
     .card h2 {
       font-size: 13px;
       font-weight: 700;
-      color: #e2e8f0;
+      color: var(--pena-text);
       margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
     }
+    .card h2 svg { color: var(--pena-accent-text); flex-shrink: 0; }
     .btn {
       width: 100%;
       padding: 9px 12px;
-      border-radius: 6px;
-      border: none;
-      font-size: 13px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s ease, transform 0.1s ease;
+      transition: background-color 140ms ease, border-color 140ms ease, transform 80ms ease;
       margin-bottom: 8px;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 7px;
     }
+    .btn svg { flex-shrink: 0; }
     .btn:last-child { margin-bottom: 0; }
-    .btn:active { transform: translateY(1px); }
-    .btn-primary { background: #0a66c2; color: #ffffff; }
-    .btn-primary:hover { background: #004182; }
-    .btn-secondary { background: rgba(255, 255, 255, 0.12); color: #f8fafc; }
-    .btn-secondary:hover { background: rgba(255, 255, 255, 0.2); }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--pena-accent-hover); color: #ffffff; border-color: rgba(129, 140, 248, 0.35); }
+    .btn-primary:hover { background: var(--pena-accent); }
+    .btn-secondary { background: var(--pena-subtle); color: var(--pena-text); border-color: var(--pena-border); }
+    .btn-secondary:hover { background: var(--pena-hover); border-color: var(--pena-border-strong); }
     .btn-amber { background: #d97706; color: #ffffff; }
     .btn-amber:hover { background: #b45309; }
     .btn-row { display: flex; gap: 8px; margin-bottom: 8px; }
@@ -112,24 +178,24 @@
       gap: 8px;
       margin-bottom: 8px;
       font-size: 12.5px;
-      color: #e2e8f0;
+      color: var(--pena-text-secondary);
     }
     .checkbox-item:last-child { margin-bottom: 0; }
-    .checkbox-item input[type="checkbox"] { width: auto; cursor: pointer; }
+    .checkbox-item input[type="checkbox"] { width: auto; cursor: pointer; accent-color: var(--pena-accent); }
     .checkbox-item label { cursor: pointer; flex: 1; }
-    .info-text { font-size: 11.5px; color: #94a3b8; line-height: 1.45; margin-top: 4px; }
+    .info-text { font-size: 11.5px; color: var(--pena-text-muted); line-height: 1.45; margin-top: 4px; }
     .shortcuts-box {
       background: rgba(0, 0, 0, 0.25);
       padding: 10px;
-      border-radius: 6px;
+      border-radius: 8px;
       font-size: 11.5px;
       line-height: 1.65;
-      color: #cbd5e1;
+      color: var(--pena-text-secondary);
     }
     .shortcuts-box code {
       background: rgba(255, 255, 255, 0.14);
       padding: 1px 5px;
-      border-radius: 3px;
+      border-radius: 4px;
       color: #fde68a;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
@@ -139,36 +205,39 @@
       align-items: center;
       padding: 6px 8px;
       background: rgba(0, 0, 0, 0.22);
-      border-radius: 5px;
+      border-radius: 7px;
       margin-top: 6px;
       font-size: 12px;
     }
     .site-remove {
-      background: #dc2626;
-      color: white;
-      border: none;
-      border-radius: 4px;
+      background: rgba(248, 113, 113, 0.18);
+      color: #fecaca;
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      border-radius: 6px;
       padding: 3px 8px;
       font-size: 11px;
+      font-weight: 600;
       cursor: pointer;
     }
+    .site-remove:hover { background: rgba(248, 113, 113, 0.32); color: #ffffff; }
     .input-row {
       display: flex;
       gap: 6px;
       margin-top: 8px;
     }
-    .input-row input {
+    .input-row input,
+    .pena-select {
       flex: 1;
       padding: 7px 9px;
-      border-radius: 5px;
-      border: 1px solid #475569;
-      background: #0f172a;
-      color: #f8fafc;
+      border-radius: 7px;
+      border: 1px solid var(--pena-border-strong);
+      background: var(--pena-bg);
+      color: var(--pena-text);
       font-size: 12px;
     }
     .status-msg {
       font-size: 12px;
-      color: #86efac;
+      color: var(--pena-success);
       margin-top: 8px;
       min-height: 16px;
       text-align: center;
@@ -181,18 +250,18 @@
     }
     .style-radio-btn {
       padding: 7px 8px;
-      border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      color: #cbd5e1;
+      border-radius: 7px;
+      border: 1px solid var(--pena-border);
+      background: var(--pena-subtle);
+      color: var(--pena-text-secondary);
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
     }
-    .style-radio-btn:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+    .style-radio-btn:hover { background: var(--pena-hover); color: #ffffff; }
     .style-radio-btn.is-active {
-      background: #4f46e5;
+      background: var(--pena-accent-hover);
       border-color: #818cf8;
       color: #ffffff;
     }
@@ -206,17 +275,47 @@
     }
     .setting-sub {
       font-size: 11px;
-      color: #94a3b8;
+      color: var(--pena-text-muted);
       margin-top: 2px;
+    }
+    .meaning-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+      margin-bottom: 8px;
+    }
+    .meaning-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--pena-bg);
+      border: 1px solid var(--pena-border);
+      border-radius: 7px;
+      padding: 4px 7px;
+    }
+    .meaning-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .meaning-item input {
+      width: 100%;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      color: var(--pena-text);
+      font-size: 11.5px;
+      padding: 2px 0;
     }
     /* Whole-Page Theme Card (tm-*) */
     .tm-card {
-      background: #131724;
-      border: 1px solid rgba(255, 255, 255, 0.10);
+      background: var(--pena-surface);
+      border: 1px solid var(--pena-border);
       border-radius: 12px;
       padding: 12px 13px;
       margin-bottom: 12px;
-      color: #F8FAFC;
+      color: var(--pena-text);
       display: flex;
       flex-direction: column;
       gap: 9px;
@@ -232,14 +331,14 @@
       gap: 8px;
     }
     .tm-heading { font-size: 13px; font-weight: 700; display: block; }
-    .tm-sub { font-size: 11px; color: #94A3B8; margin-top: 1px; }
+    .tm-sub { font-size: 11px; color: var(--pena-text-muted); margin-top: 1px; }
     .tm-host-pill {
       font-size: 11px;
       font-weight: 600;
       padding: 3px 8px;
       border-radius: 999px;
-      background: rgba(99, 102, 241, 0.18);
-      color: #C7D2FE;
+      background: var(--pena-accent-soft);
+      color: var(--pena-accent-text);
       max-width: 130px;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -249,8 +348,8 @@
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 4px;
-      background: #0B0D14;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--pena-bg);
+      border: 1px solid var(--pena-border);
       border-radius: 9px;
       padding: 3px;
     }
@@ -258,38 +357,38 @@
       appearance: none;
       border: none;
       background: transparent;
-      color: #94A3B8;
+      color: var(--pena-text-muted);
       font-size: 12px;
       font-weight: 600;
       padding: 6px 4px;
       border-radius: 7px;
       cursor: pointer;
-      transition: all 130ms ease;
+      transition: background-color 130ms ease, color 130ms ease;
     }
-    .tm-seg-btn:hover { color: #FFFFFF; }
+    .tm-seg-btn:hover { color: #ffffff; }
     .tm-seg-btn.is-active {
-      background: #4F46E5;
-      color: #FFFFFF;
-      box-shadow: 0 2px 8px rgba(79, 70, 229, 0.45);
+      background: var(--pena-accent-hover);
+      color: #ffffff;
     }
     .tm-check-row {
       display: flex;
       align-items: center;
       gap: 8px;
       font-size: 12px;
-      color: #CBD5E1;
+      color: var(--pena-text-secondary);
       cursor: pointer;
     }
+    .tm-check-row input { accent-color: var(--pena-accent); }
     .tm-finetune {
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      border-top: 1px solid var(--pena-border);
       padding-top: 8px;
       font-size: 12px;
-      color: #94A3B8;
+      color: var(--pena-text-muted);
     }
     .tm-finetune summary {
       cursor: pointer;
       font-weight: 600;
-      color: #CBD5E1;
+      color: var(--pena-text-secondary);
     }
     .tm-finetune-body {
       margin-top: 10px;
@@ -302,35 +401,64 @@
       flex-direction: column;
       gap: 3px;
       font-size: 11.5px;
-      color: #CBD5E1;
+      color: var(--pena-text-secondary);
     }
     .tm-slider-row span {
       display: flex;
       justify-content: space-between;
     }
-    .tm-slider-row em { font-style: normal; color: #818CF8; font-weight: 600; }
+    .tm-slider-row em { font-style: normal; color: #818cf8; font-weight: 600; font-variant-numeric: tabular-nums; }
     .tm-engine-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
       font-size: 12px;
-      color: #CBD5E1;
+      color: var(--pena-text-secondary);
     }
     .tm-engine-row select {
-      background: #0B0D14;
-      color: #F8FAFC;
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--pena-bg);
+      color: var(--pena-text);
+      border: 1px solid var(--pena-border-strong);
       border-radius: 7px;
       padding: 4px 8px;
       font-size: 11.5px;
     }
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    summary:focus-visible {
+      outline: 2px solid #818cf8;
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
   </style>
 </head>
-<body>
+<body data-pena-surface="popup">
   <div class="header">
     <h1><img src="icons/icon-48.png" class="popup-logo-img" alt="Pena logo" width="22" height="22"> Pena</h1>
-    <span id="versionValue" class="version-pill">v1.0.2</span>
+    <span id="versionValue" class="version-pill">v1.1.0</span>
+  </div>
+
+  <!-- Activity-Aware Periodic Backup Reminder Banner -->
+  <div id="popup-backup-reminder" class="popup-banner hidden" role="status">
+    <span id="popup-backup-reminder-text">Backup reminder</span>
+    <div class="popup-banner-actions">
+      <button type="button" id="popup-backup-now-btn" class="popup-mini-btn is-pri">Backup</button>
+      <button type="button" id="popup-backup-snooze-btn" class="popup-mini-btn">7d</button>
+    </div>
+  </div>
+
+  <!-- Optional Daily Recap Quick Badge -->
+  <div id="popup-recap-banner" class="popup-banner is-recap hidden">
+    <span id="popup-recap-text">3 highlights ready to revisit</span>
+    <button type="button" id="popup-recap-open-btn" class="popup-mini-btn is-pri">Open</button>
   </div>
 
   <div class="tabs">
@@ -344,21 +472,60 @@
   <!-- Actions Tab -->
   <div class="tab-content active" data-tab="actions">
     <div class="card">
-      <h2>⚡ Quick Tools</h2>
-      <button id="openSidepanelBtn" class="btn btn-primary">📒 Open Smart Notes Side Panel</button>
-      <button id="openWorldClockBtn" class="btn btn-amber">🌍 Open World Clock &amp; Timezone Planner</button>
-      <div class="setting-sub" style="margin: 8px 0 5px; font-weight: 700; color: #cbd5e1;">📸 Screenshot</div>
+      <h2>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        <span>Quick Tools</span>
+      </h2>
+      <button id="openSidepanelBtn" class="btn btn-primary">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
+        <span>Open Smart Notes Side Panel</span>
+      </button>
       <div class="btn-row">
-        <button id="captureRegionBtn" class="btn btn-secondary" title="Drag to capture a selected area">✂️ Area</button>
-        <button id="captureVisibleBtn" class="btn btn-secondary" title="Capture the visible viewport">📷 Screen</button>
-        <button id="captureScrollableBtn" class="btn btn-secondary" title="Capture just the content area within the page that is scrollable (e.g. chat space)">📜 Scrollable</button>
+        <button id="openReaderViewBtn" class="btn btn-secondary" title="Open distraction-free Reader View for the active page">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          <span>Reader View</span>
+        </button>
+        <button id="openWorldClockBtn" class="btn btn-amber">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span>World Clock</span>
+        </button>
+      </div>
+      <div class="setting-sub" style="margin: 8px 0 6px; font-weight: 700; color: #cbd5e1; display: flex; align-items: center; gap: 6px;">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+        <span>Screenshot</span>
       </div>
       <div class="btn-row">
-        <button id="captureFullPageBtn" class="btn btn-secondary" title="Capture the full scrollable page as currently loaded">📄 Full Page</button>
-        <button id="captureForceFullPageBtn" class="btn btn-secondary" title="Auto-scroll to load lazy content and capture the full page">⚡ Force Full Page</button>
+        <button id="captureRegionBtn" class="btn btn-secondary" title="Drag to capture a selected area">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+          <span>Area</span>
+        </button>
+        <button id="captureVisibleBtn" class="btn btn-secondary" title="Capture the visible viewport">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <span>Screen</span>
+        </button>
+        <button id="captureScrollableBtn" class="btn btn-secondary" title="Capture just the content area within the page that is scrollable (e.g. chat space)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/></svg>
+          <span>Scrollable</span>
+        </button>
       </div>
-      <button id="recordTabBtn" class="btn btn-secondary">🎥 Record Current Tab</button>
-      <button id="openGuideBtn" class="btn btn-secondary">📖 Interactive Walkthrough</button>
+      <div class="btn-row">
+        <button id="captureFullPageBtn" class="btn btn-secondary" title="Capture the full scrollable page as currently loaded">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <span>Full Page</span>
+        </button>
+        <button id="captureForceFullPageBtn" class="btn btn-secondary" title="Auto-scroll to load lazy content and capture the full page">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span>Force Full Page</span>
+        </button>
+      </div>
+      <button id="recordTabBtn" class="btn btn-secondary">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg>
+        <span>Record Current Tab</span>
+      </button>
+      <button id="openGuideBtn" class="btn btn-secondary">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        <span>Interactive Walkthrough</span>
+      </button>
     </div>
 
     <!-- Standalone Whole-Page Theme Switcher -->
@@ -418,7 +585,10 @@
     </section>
 
     <div class="card">
-      <h2>📌 Site Controls</h2>
+      <h2>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+        <span>Site Controls</span>
+      </h2>
       <div id="currentDomainText" class="info-text" style="margin-bottom: 8px; color: #e2e8f0;">Checking current tab…</div>
       <div class="btn-row">
         <button id="toggleSiteBannerBtn" class="btn btn-secondary">Pin Banner Here</button>
@@ -429,7 +599,10 @@
     </div>
 
     <div class="card">
-      <h2>🎨 Popup Bar &amp; Floating Button</h2>
+      <h2>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+        <span>Popup Bar &amp; Floating Button</span>
+      </h2>
       <div class="style-radio-grid" id="popup-style-grid">
         <button type="button" class="style-radio-btn" data-style="pill">Morphing Pill</button>
         <button type="button" class="style-radio-btn" data-style="radial">Radial Wheel</button>
@@ -455,7 +628,10 @@
   <!-- Features & Shortcuts Tab -->
   <div class="tab-content" data-tab="features">
     <div class="card">
-      <h2>✨ Enabled Tools</h2>
+      <h2>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+        <span>Enabled Tools</span>
+      </h2>
       <div class="checkbox-item">
         <input type="checkbox" id="featureHighlighter">
         <label for="featureHighlighter">Web Highlighter, Sticky Notes &amp; Floating Button</label>
@@ -480,7 +656,48 @@
     </div>
 
     <div class="card">
-      <h2>⌨️ Unicode Formatting Shortcuts</h2>
+      <h2>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg>
+        <span>Highlight Color Meanings</span>
+      </h2>
+      <div id="popupColorMeaningsGrid" class="meaning-grid"></div>
+      <button id="saveColorMeaningsBtn" class="btn btn-secondary">Save Color Meanings</button>
+    </div>
+
+    <div class="card">
+      <h2>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+        <span>Pena Moments &amp; Motion</span>
+      </h2>
+      <div class="setting-row">
+        <label for="rewardModeSelect">Feedback intensity</label>
+        <select id="rewardModeSelect" class="pena-select" style="flex:0 0 auto; width:130px;">
+          <option value="calm">Calm</option>
+          <option value="balanced">Balanced</option>
+          <option value="playful">Playful</option>
+          <option value="reduced">Reduced</option>
+          <option value="off">Off</option>
+        </select>
+      </div>
+      <div class="checkbox-item">
+        <input type="checkbox" id="rewardMilestonesCb">
+        <label for="rewardMilestonesCb">Show rare first-time milestone cards</label>
+      </div>
+      <div class="checkbox-item">
+        <input type="checkbox" id="rewardParticlesCb">
+        <label for="rewardParticlesCb">Subtle workflow particles</label>
+      </div>
+      <div class="checkbox-item">
+        <input type="checkbox" id="rewardSoundsCb">
+        <label for="rewardSoundsCb">Subtle confirmation sound (off by default)</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/><path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/><path d="M7 16h10"/></svg>
+        <span>Unicode Formatting Shortcuts</span>
+      </h2>
       <div class="shortcuts-box">
         <code>Ctrl+B</code> Bold • <code>Ctrl+I</code> Italic • <code>Ctrl+Shift+C</code> Code<br>
         <code>Ctrl+Shift+B</code> Bold Serif • <code>Ctrl+Shift+N</code> Clear Style<br>
@@ -493,7 +710,10 @@
   <!-- Sites Tab -->
   <div class="tab-content" data-tab="sites">
     <div class="card">
-      <h2>🌐 Pinned Banner Sites</h2>
+      <h2>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        <span>Pinned Banner Sites</span>
+      </h2>
       <p class="info-text">Sites listed here automatically display Pena's quick-access top banner.</p>
       <div class="input-row">
         <input type="text" id="addSiteInput" placeholder="e.g. wikipedia.org">
@@ -503,7 +723,10 @@
     </div>
 
     <div class="card">
-      <h2>🚫 Highlighter-Disabled Sites</h2>
+      <h2>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+        <span>Highlighter-Disabled Sites</span>
+      </h2>
       <p class="info-text">Sites where text highlighting is turned off (Capture, Notes &amp; Side Panel stay available).</p>
       <div class="input-row">
         <input type="text" id="addDisabledSiteInput" placeholder="e.g. facebook.com">
@@ -513,7 +736,10 @@
     </div>
 
     <div class="card">
-      <h2>👻 Hidden Floating Button Sites</h2>
+      <h2>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+        <span>Hidden Floating Button Sites</span>
+      </h2>
       <p class="info-text">Sites where the floating corner button is hidden. Click Re-enable to restore it.</p>
       <div id="disabledFabSitesList" style="margin-top: 10px;"></div>
     </div>
@@ -522,12 +748,21 @@
   <!-- Backup Tab -->
   <div class="tab-content" data-tab="backup">
     <div class="card">
-      <h2>💾 Full Workspace Backup (Local)</h2>
+      <h2>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+        <span>Full Workspace Backup (Local)</span>
+      </h2>
       <div class="btn-row">
-        <button id="localDbExportBtn" class="btn btn-secondary">⬇ Export JSON</button>
-        <button id="localDbImportBtn" class="btn btn-secondary">⬆ Import JSON</button>
+        <button id="localDbExportBtn" class="btn btn-primary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Export JSON</span>
+        </button>
+        <button id="localDbImportBtn" class="btn btn-secondary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Import JSON</span>
+        </button>
       </div>
-      <p class="info-text">Exports and restores all notes, highlights, layers, sticky notes, bookmarks, collections, screenshots, World Clock, and settings (binary tab recordings stay local).</p>
+      <p class="info-text">Exports and restores all notes, highlights, layers, sticky notes, saved page versions, bookmarks, collections, screenshots, World Clock, and settings (binary tab recordings stay local).</p>
     </div>
 
     <div class="card">
@@ -535,9 +770,12 @@
     </div>
   </div>
 
-  <div id="statusMsg" class="status-msg"></div>
+  <div id="statusMsg" class="status-msg" role="status" aria-live="polite"></div>
 
   <script src="shared/v2-constants.js"></script>
+  <script src="shared/reward-styles.js"></script>
+  <script src="shared/reward-catalogue.js"></script>
+  <script src="shared/reward-controller.js"></script>
   <script src="shared/floating-config.js"></script>
   <script src="utils/storage.js"></script>
   <script src="modules/localDb.js"></script>

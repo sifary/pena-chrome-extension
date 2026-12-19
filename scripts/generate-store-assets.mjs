@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Chrome Web Store Showcase Asset Generator for Pena v1.1.0
+ * Chrome Web Store Showcase Asset Generator for Pena v1.2.0
  *
  * Captures real live UI surfaces from the loaded MV3 extension and composes them
  * into publication-grade Chrome Web Store marketing slides inspired by store-assets/bestExamples:
@@ -587,6 +587,7 @@ async function main() {
       viewport: { width: 1280, height: 800 },
       args: [
         '--headless=new',
+        '--disable-gpu',
         `--disable-extensions-except=${ROOT_DIR}`,
         `--load-extension=${ROOT_DIR}`,
         '--no-sandbox'
@@ -1224,88 +1225,94 @@ async function main() {
     });
     await docsPage.waitForTimeout(160);
 
+    const studioTabPromise = context.waitForEvent('page', {
+      predicate: (p) => p.url().includes('screenshot-studio.html'),
+      timeout: 12000
+    });
     await sw.evaluate(async (targetPrefix) => {
       const tabs = await chrome.tabs.query({});
       const t = tabs.find((x) => x.url && x.url.startsWith(targetPrefix));
       if (t?.id) await chrome.tabs.sendMessage(t.id, { action: 'startScreenshotCapture', mode: 'visible' });
     }, baseUrl);
-    await docsPage.waitForSelector('#exl-annotation-canvas', { state: 'visible', timeout: 10000 });
-    await hideScrollbars(docsPage);
-    await docsPage.waitForTimeout(350);
+    const studioPage = await studioTabPromise;
+    await studioPage.setViewportSize({ width: 1060, height: 814 });
+    await studioPage.waitForSelector('#exl-annotation-canvas', { state: 'visible', timeout: 10000 });
+    await hideScrollbars(studioPage);
+    await studioPage.waitForTimeout(350);
 
     // Draw vibrant amber Rectangle + Ruler highlight, Solid Redact bar, and crisp Red Arrow!
-    const canvasBox = await docsPage.locator('.upper-canvas').boundingBox();
+    const canvasBox = await studioPage.locator('.upper-canvas').boundingBox();
     if (canvasBox) {
       // Set Studio color input to warm highlighter amber/gold (#f59e0b) for authentic highlight look
-      await docsPage.locator('#exl-annotation-modal input[type="color"]').first().evaluate((inp) => {
+      await studioPage.locator('#exl-annotation-modal input[type="color"]').first().evaluate((inp) => {
         inp.value = '#f59e0b';
         inp.dispatchEvent(new Event('input', { bubbles: true }));
         inp.dispatchEvent(new Event('change', { bubbles: true }));
       });
-      await docsPage.waitForTimeout(100);
+      await studioPage.waitForTimeout(100);
 
       // 1. Highlight -> Rectangle cleanly over "API Gateway — Edge Routing & Key Rotation" heading
-      await docsPage.locator('#exl-annotation-modal button', { hasText: 'Highlight' }).first().click();
-      await docsPage.waitForTimeout(130);
-      await docsPage.locator('#exl-highlight-subbar [data-hl-mode="rect"]').click();
-      await docsPage.waitForTimeout(100);
-      await docsPage.mouse.move(canvasBox.x + 220, canvasBox.y + 132);
-      await docsPage.mouse.down();
-      await docsPage.mouse.move(canvasBox.x + 680, canvasBox.y + 168, { steps: 6 });
-      await docsPage.mouse.up();
-      await docsPage.waitForTimeout(140);
+      await studioPage.locator('#exl-annotation-modal button', { hasText: 'Highlight' }).first().click();
+      await studioPage.waitForTimeout(130);
+      await studioPage.locator('#exl-highlight-subbar [data-hl-mode="rect"]').click();
+      await studioPage.waitForTimeout(100);
+      await studioPage.mouse.move(canvasBox.x + 220, canvasBox.y + 132);
+      await studioPage.mouse.down();
+      await studioPage.mouse.move(canvasBox.x + 680, canvasBox.y + 168, { steps: 6 });
+      await studioPage.mouse.up();
+      await studioPage.waitForTimeout(140);
 
       // 2. Redact -> Solid dark-slate bar over sensitive staging secrets phrase
-      const redactBtn = docsPage.locator('#exl-annotation-modal button', { hasText: /Redact/i }).first();
+      const redactBtn = studioPage.locator('#exl-annotation-modal button', { hasText: /Redact/i }).first();
       if (await redactBtn.count()) {
         await redactBtn.click();
-        await docsPage.waitForTimeout(120);
-        const solidRedactBtn = docsPage.locator('#exl-redact-subbar [data-redact-style="solid"]');
+        await studioPage.waitForTimeout(120);
+        const solidRedactBtn = studioPage.locator('#exl-redact-subbar [data-redact-style="solid"]');
         if (await solidRedactBtn.count()) {
           await solidRedactBtn.click();
-          await docsPage.waitForTimeout(80);
+          await studioPage.waitForTimeout(80);
         }
-        await docsPage.mouse.move(canvasBox.x + 286, canvasBox.y + 422);
-        await docsPage.mouse.down();
-        await docsPage.mouse.move(canvasBox.x + 560, canvasBox.y + 444, { steps: 6 });
-        await docsPage.mouse.up();
-        await docsPage.waitForTimeout(140);
+        await studioPage.mouse.move(canvasBox.x + 286, canvasBox.y + 422);
+        await studioPage.mouse.down();
+        await studioPage.mouse.move(canvasBox.x + 560, canvasBox.y + 444, { steps: 6 });
+        await studioPage.mouse.up();
+        await studioPage.waitForTimeout(140);
       }
 
       // 3. Red Arrow pointing directly to the redacted credential clause
-      await docsPage.locator('#exl-annotation-modal input[type="color"]').first().evaluate((inp) => {
+      await studioPage.locator('#exl-annotation-modal input[type="color"]').first().evaluate((inp) => {
         inp.value = '#ef4444';
         inp.dispatchEvent(new Event('input', { bubbles: true }));
         inp.dispatchEvent(new Event('change', { bubbles: true }));
       });
-      const arrowBtn = docsPage.locator('#exl-annotation-modal button', { hasText: /Arrow/i }).first();
+      const arrowBtn = studioPage.locator('#exl-annotation-modal button', { hasText: /Arrow/i }).first();
       if (await arrowBtn.count()) {
         await arrowBtn.click();
-        await docsPage.waitForTimeout(120);
-        await docsPage.mouse.move(canvasBox.x + 710, canvasBox.y + 372);
-        await docsPage.mouse.down();
-        await docsPage.mouse.move(canvasBox.x + 572, canvasBox.y + 424, { steps: 6 });
-        await docsPage.mouse.up();
-        await docsPage.waitForTimeout(140);
+        await studioPage.waitForTimeout(120);
+        await studioPage.mouse.move(canvasBox.x + 710, canvasBox.y + 372);
+        await studioPage.mouse.down();
+        await studioPage.mouse.move(canvasBox.x + 572, canvasBox.y + 424, { steps: 6 });
+        await studioPage.mouse.up();
+        await studioPage.waitForTimeout(140);
       }
 
       // 4. Switch back to amber Highlight -> Ruler & stamp clean Ruler highlight (keeps Ruler readout + sliders active!)
-      await docsPage.locator('#exl-annotation-modal input[type="color"]').first().evaluate((inp) => {
+      await studioPage.locator('#exl-annotation-modal input[type="color"]').first().evaluate((inp) => {
         inp.value = '#f59e0b';
         inp.dispatchEvent(new Event('input', { bubbles: true }));
         inp.dispatchEvent(new Event('change', { bubbles: true }));
       });
-      await docsPage.locator('#exl-annotation-modal button', { hasText: 'Highlight' }).first().click();
-      await docsPage.waitForTimeout(120);
-      await docsPage.locator('#exl-highlight-subbar [data-hl-mode="ruler"]').click();
-      await docsPage.waitForTimeout(120);
-      await docsPage.mouse.move(canvasBox.x + 345, canvasBox.y + 308);
-      await docsPage.mouse.click(canvasBox.x + 345, canvasBox.y + 308);
-      await docsPage.waitForTimeout(180);
+      await studioPage.locator('#exl-annotation-modal button', { hasText: 'Highlight' }).first().click();
+      await studioPage.waitForTimeout(120);
+      await studioPage.locator('#exl-highlight-subbar [data-hl-mode="ruler"]').click();
+      await studioPage.waitForTimeout(120);
+      await studioPage.mouse.move(canvasBox.x + 345, canvasBox.y + 308);
+      await studioPage.mouse.click(canvasBox.x + 345, canvasBox.y + 308);
+      await studioPage.waitForTimeout(180);
     }
 
-    const studioShot64 = (await docsPage.screenshot()).toString('base64');
-    await docsPage.locator('#exl-annotation-modal button', { hasText: /Cancel/i }).first().click().catch(() => {});
+    const studioShot64 = (await studioPage.screenshot()).toString('base64');
+    await studioPage.close().catch(() => {});
 
     // Capture REAL Side Panel Shots tab (5-mode capture bar + real saved screenshot card!)
     await spPage.setViewportSize({ width: 416, height: 340 });
@@ -1545,16 +1552,16 @@ async function main() {
     // SCREENSHOT 5 (1280x800): Adaptive Floating UI & Toolbar Styles + Whole-Page Theme Engine
     // (Captured at 1120px wide so Style Studio renders in crisp 2-column horizontal layout!)
     // =========================================================================
-    const studioPage = await context.newPage();
-    await studioPage.setViewportSize({ width: 1120, height: 760 });
-    await studioPage.goto(`chrome-extension://${extId}/playground.html`, { waitUntil: 'networkidle' });
-    await hideScrollbars(studioPage);
-    await studioPage.waitForSelector('#btn-theme', { state: 'visible', timeout: 5000 });
-    await studioPage.locator('#btn-theme').click(); // Dark theme
-    await studioPage.waitForTimeout(220);
+    const styleStudioPage = await context.newPage();
+    await styleStudioPage.setViewportSize({ width: 1120, height: 760 });
+    await styleStudioPage.goto(`chrome-extension://${extId}/playground.html`, { waitUntil: 'networkidle' });
+    await hideScrollbars(styleStudioPage);
+    await styleStudioPage.waitForSelector('#btn-theme', { state: 'visible', timeout: 5000 });
+    await styleStudioPage.locator('#btn-theme').click(); // Dark theme
+    await styleStudioPage.waitForTimeout(220);
 
     // Compact studio padding slightly so 2-column landscape fits ultra-tight and crisp!
-    await studioPage.addStyleTag({
+    await styleStudioPage.addStyleTag({
       content: `
         .top-utility, .studio-header, .studio-tabs { display: none !important; }
         .page-shell { padding: 8px 10px !important; max-width: 1100px !important; }
@@ -1567,25 +1574,25 @@ async function main() {
     });
 
     // Tab 1: Popup Bar 4-Style picker + Auto-Demo Pill live in 2-column landscape
-    await studioPage.locator('#btn-auto-demo').click();
-    await studioPage.waitForTimeout(360);
-    const studioPopupBar64 = (await studioPage.locator('[data-tab-panel="popup-bar"]').screenshot()).toString('base64');
+    await styleStudioPage.locator('#btn-auto-demo').click();
+    await styleStudioPage.waitForTimeout(360);
+    const studioPopupBar64 = (await styleStudioPage.locator('[data-tab-panel="popup-bar"]').screenshot()).toString('base64');
 
     // Tab 2: Floating Corner Menu 4-Pattern picker + Live Morphing Card preview in 2-column landscape
-    await studioPage.evaluate(() => {
+    await styleStudioPage.evaluate(() => {
       document.querySelector('[data-tab="floating-button"]')?.click();
     });
-    await studioPage.waitForTimeout(450);
+    await styleStudioPage.waitForTimeout(450);
     // Keep only the style cards + live preview cleanly visible without excess height
-    await studioPage.evaluate(() => {
+    await styleStudioPage.evaluate(() => {
       const fabPanel = document.querySelector('[data-tab-panel="floating-button"]');
       if (fabPanel) {
         const previewCanvas = fabPanel.querySelector('.floating-preview-stage, .preview-stage');
         if (previewCanvas) previewCanvas.style.minHeight = '320px';
       }
     });
-    const studioFab64 = (await studioPage.locator('[data-tab-panel="floating-button"]').screenshot()).toString('base64');
-    await studioPage.close();
+    const studioFab64 = (await styleStudioPage.locator('[data-tab-panel="floating-button"]').screenshot()).toString('base64');
+    await styleStudioPage.close();
 
     // 5B. Capture real Popup Actions tab with active Theme Engine controls visible (clean domain pill, compact spacing!)
     const popActions = await context.newPage();
@@ -1718,7 +1725,7 @@ async function main() {
               <strong>100% Local Storage + Offline Reader &amp; Walkthrough</strong>
               <span>Zero cloud accounts, zero trackers, JSON/MD/CSV/Archival HTML export.</span>
             </div>
-            <span class="privacy-badge">v1.1.0 Local</span>
+            <span class="privacy-badge">v1.2.0 Local</span>
           </div>
         </div>
       </div>
@@ -1798,7 +1805,7 @@ async function main() {
     </style></head><body>
       <div class="top-row">
         <div class="logo-box"><img src="data:image/png;base64,${icon128Base64}" alt="Pena" /></div>
-        <div class="ver-pill">v1.1.0 · 100% Local</div>
+        <div class="ver-pill">v1.2.0 · 100% Local</div>
       </div>
       <div class="mid">
         <div class="title">Pena <span class="grad">Web Studio</span></div>
@@ -1936,7 +1943,7 @@ async function main() {
           <img class="brand-logo" src="data:image/png;base64,${icon128Base64}" alt="Pena" />
           <div>
             <div class="brand-name">Pena — Highlighter, Notes &amp; Web Capture</div>
-            <div class="brand-pill">CHROME EXTENSION · V1.1.0 · 100% LOCAL STORAGE</div>
+            <div class="brand-pill">CHROME EXTENSION · V1.2.0 · 100% LOCAL STORAGE</div>
           </div>
         </div>
         <h1 class="m-title">Annotate, Capture &amp;<br/><span class="m-grad">Organize Any Page</span></h1>

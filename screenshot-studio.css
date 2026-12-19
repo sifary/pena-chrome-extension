@@ -1,0 +1,370 @@
+/* Pena Screenshot Editing Studio (Extension Page Stylesheet — Zero Host-Page Cascade Cost) */
+:root {
+  --pena-canvas: #0b0f19;
+  --pena-surface: #131724;
+  --pena-accent: #4f46e5;
+  --pena-accent-mid: #6366f1;
+  --pena-accent-soft: #818cf8;
+  --pena-text: #f8fafc;
+  --pena-muted: #94a3b8;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--pena-canvas);
+  color: var(--pena-text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+  overflow: hidden;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.pena-studio-status {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #cbd5e1;
+  background: var(--pena-canvas);
+  z-index: 10;
+}
+
+.pena-studio-status.is-error {
+  color: #fca5a5;
+}
+
+/* ========== SCREENSHOT EDITING STUDIO (Dark-Glass Pena UI) ========== */
+#exl-annotation-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(7, 10, 21, 0.96);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 14px 16px 16px;
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+  color: #f8fafc;
+}
+
+#exl-studio-toolbar {
+  background: rgba(19, 25, 42, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  padding: 7px 11px;
+  border-radius: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  max-width: 96vw;
+  box-sizing: border-box;
+}
+
+.exl-studio-btn {
+  appearance: none;
+  padding: 5px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e8f0;
+  border-radius: 7px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 100ms ease;
+  white-space: nowrap;
+}
+
+.exl-studio-btn:hover:not(:disabled) {
+  background: rgba(99, 102, 241, 0.22);
+  border-color: rgba(129, 140, 248, 0.48);
+  color: #ffffff;
+}
+
+.exl-studio-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.exl-studio-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.exl-studio-btn.is-active {
+  background: #4f46e5;
+  border-color: #818cf8;
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(79, 70, 229, 0.45);
+}
+
+.exl-studio-btn.is-primary {
+  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+  border-color: #818cf8;
+  color: #ffffff;
+  font-weight: 700;
+  padding: 5px 12px;
+}
+
+.exl-studio-btn.is-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #4338ca 0%, #4f46e5 100%);
+}
+
+.exl-studio-btn.is-danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+
+.exl-studio-sep {
+  width: 1px;
+  height: 22px;
+  background: rgba(255, 255, 255, 0.14);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.exl-studio-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 3px;
+}
+
+.exl-studio-swatch {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+}
+
+.exl-studio-swatch:hover {
+  transform: scale(1.16);
+}
+
+.exl-studio-swatch.is-selected {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.75);
+  transform: scale(1.12);
+}
+
+.exl-studio-color-input {
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 7px;
+  padding: 1px;
+  cursor: pointer;
+  background: #0f172a;
+}
+
+.exl-studio-select {
+  padding: 4px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: #0f172a;
+  color: #f8fafc;
+  cursor: pointer;
+  outline: none;
+}
+
+.exl-studio-subbar {
+  display: none;
+  flex-direction: column;
+  gap: 7px;
+  background: rgba(15, 21, 37, 0.96);
+  color: #f8fafc;
+  padding: 8px 13px;
+  border-radius: 11px;
+  margin-top: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  font-size: 12px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.44);
+  max-width: 96vw;
+  box-sizing: border-box;
+}
+
+.exl-studio-subrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.exl-studio-kicker {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.exl-studio-readout {
+  margin-left: auto;
+  color: #fde68a;
+  font-weight: 700;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: rgba(251, 191, 36, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.exl-studio-ctrl-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 3px 8px;
+}
+
+.exl-studio-ctrl-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.exl-studio-step-btn {
+  appearance: none;
+  width: 21px;
+  height: 21px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.exl-studio-step-btn:hover {
+  background: rgba(99, 102, 241, 0.3);
+  border-color: rgba(129, 140, 248, 0.55);
+}
+
+.exl-studio-range {
+  width: 82px;
+  accent-color: #6366f1;
+  cursor: pointer;
+}
+
+.exl-studio-ctrl-val {
+  min-width: 42px;
+  text-align: right;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+.exl-studio-hint {
+  font-size: 11px;
+  color: #94a3b8;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.35;
+}
+
+.exl-studio-kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #e2e8f0;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+#exl-studio-shortcuts {
+  margin-top: 6px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 96vw;
+  box-sizing: border-box;
+}
+
+#exl-studio-canvas-wrap {
+  position: relative;
+  background: #0b0f1b;
+  padding: 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6);
+  max-width: 94vw;
+  max-height: calc(100vh - 205px);
+  overflow: auto;
+  margin-top: 9px;
+  box-sizing: border-box;
+}
+
+#exl-annotation-modal button:focus-visible,
+#exl-annotation-modal input:focus-visible,
+#exl-annotation-modal select:focus-visible {
+  outline: 2px solid #818cf8 !important;
+  outline-offset: 2px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #exl-annotation-modal,
+  #exl-annotation-modal * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

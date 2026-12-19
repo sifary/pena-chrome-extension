@@ -1767,6 +1767,8 @@
       exportVideo.preload = 'auto';
       exportVideo.src = exportUrl;
       let audioCtx = null;
+      let canvasStream = null;
+      let combinedStream = null;
 
       try {
         await new Promise((resolve, reject) => {
@@ -1780,7 +1782,8 @@
         exportCanvas.height = toEven(scaled.height, 32);
         const eCtx = exportCanvas.getContext('2d');
 
-        const canvasStream = exportCanvas.captureStream(30);
+        canvasStream = exportCanvas.captureStream(30);
+        const canvasVideoTrack = canvasStream.getVideoTracks()[0] || null;
         const tracks = [...canvasStream.getVideoTracks()];
 
         // Detect whether source recording actually carries an audio stream before muxing audio
@@ -1791,6 +1794,7 @@
           try {
             const probeStream = exportVideo.captureStream();
             elementHasAudio = probeStream.getAudioTracks().length > 0;
+            probeStream.getTracks().forEach((tr) => { try { tr.stop(); } catch (_) {} });
           } catch (_) {}
         }
         const shouldAttachAudio = !this.muteAudio && (metaHasAudioCodec || elementHasAudio);
@@ -1824,7 +1828,7 @@
           exportVideo.muted = true;
         }
 
-        const combinedStream = new MediaStream(tracks);
+        combinedStream = new MediaStream(tracks);
         const hasAudio = combinedStream.getAudioTracks().length > 0;
         let chosenMime = fmt === 'mp4'
           ? (PenaVideoConverter?.pickSupportedMp4Mime?.() || '')
@@ -1891,6 +1895,9 @@
           if (stopped) return;
           const t = exportVideo.currentTime || this.trimStart;
           this._compositeFrame(eCtx, exportCanvas, exportVideo, t, { showEditorOverlays: false });
+          if (canvasVideoTrack && typeof canvasVideoTrack.requestFrame === 'function') {
+            try { canvasVideoTrack.requestFrame(); } catch (_) {}
+          }
           const ratio = clamp((t - this.trimStart) / spanSec, 0.04, 0.96);
           this._setBusy(true, `Encoding ${fmt.toUpperCase()} (${this.videoSpeed}x)… ${Math.round(ratio * 100)}%`, ratio);
         };
@@ -1904,6 +1911,7 @@
         };
 
         recorder.start(150);
+        paintFrame();
         scheduleVfc();
         try {
           await exportVideo.play();
@@ -1921,6 +1929,7 @@
             exportVideo.onended = null;
             resolve();
           };
+          const canFinish = (elapsed) => elapsed >= 220 && (chunks.length > 0 || elapsed >= 1000);
           const pumpTimer = setInterval(() => {
             paintFrame();
             const elapsed = Date.now() - startedAt;
@@ -1928,13 +1937,13 @@
               finish();
               return;
             }
-            if (elapsed >= 120 && (exportVideo.ended || exportVideo.currentTime >= this.trimEnd - 0.02)) {
+            if (canFinish(elapsed) && (exportVideo.ended || exportVideo.currentTime >= this.trimEnd - 0.02)) {
               finish();
             }
           }, 33);
           const watchdog = setTimeout(finish, wallDurationMs + 4500);
           exportVideo.onended = () => {
-            if (Date.now() - startedAt >= 80) finish();
+            if (canFinish(Date.now() - startedAt)) finish();
           };
         });
 
@@ -1944,6 +1953,9 @@
         }
         try { exportVideo.pause(); } catch (_) {}
         this._compositeFrame(eCtx, exportCanvas, exportVideo, Math.min(this.trimEnd, exportVideo.currentTime || this.trimEnd), { showEditorOverlays: false });
+        if (canvasVideoTrack && typeof canvasVideoTrack.requestFrame === 'function') {
+          try { canvasVideoTrack.requestFrame(); } catch (_) {}
+        }
         if (recorder.state !== 'inactive') {
           try { recorder.requestData(); } catch (_) {}
           recorder.stop();
@@ -1954,6 +1966,8 @@
         return outBlob;
       } finally {
         try { exportVideo.pause(); } catch (_) {}
+        try { combinedStream?.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+        try { canvasStream?.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
         try { if (audioCtx) audioCtx.close(); } catch (_) {}
         URL.revokeObjectURL(exportUrl);
         if (!keepBusyOnExit) {

@@ -242,6 +242,71 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
+  if (request.type === 'OPEN_SCREENSHOT_STUDIO') {
+    (async () => {
+      try {
+        const createOpts = { active: true };
+        if (typeof sender.tab?.index === 'number') {
+          createOpts.index = sender.tab.index + 1;
+        }
+        if (typeof sender.tab?.windowId === 'number') {
+          createOpts.windowId = sender.tab.windowId;
+        }
+
+        if (typeof request.editKey === 'string' && request.editKey.startsWith('exl_screenshots_v1_')) {
+          createOpts.url = chrome.runtime.getURL(
+            `screenshot-studio.html?editKey=${encodeURIComponent(request.editKey)}`
+          );
+          const tab = await chrome.tabs.create(createOpts);
+          sendResponse({ success: true, tabId: tab?.id || null });
+          return;
+        }
+
+        const payload = request.payload;
+        if (!payload || typeof payload.dataUrl !== 'string' || !/^data:image\//i.test(payload.dataUrl.trim())) {
+          sendResponse({ success: false, error: 'Invalid screenshot payload' });
+          return;
+        }
+
+        const draftId = `ssdraft_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const draftRecord = {
+          ...payload,
+          id: draftId,
+          timestamp: payload.timestamp || Date.now()
+        };
+
+        let src = 'session';
+        const preferIdb = payload.dataUrl.length > 3800000 || !chrome.storage?.session;
+        if (!preferIdb) {
+          try {
+            await chrome.storage.session.set({ [`penaScreenshotDraft_${draftId}`]: draftRecord });
+          } catch (_) {
+            src = 'idb';
+          }
+        } else {
+          src = 'idb';
+        }
+
+        if (src === 'idb') {
+          if (typeof LocalDb !== 'undefined' && typeof LocalDb.saveScreenshotDraft === 'function') {
+            await LocalDb.saveScreenshotDraft(draftRecord);
+          } else {
+            throw new Error('Draft staging storage unavailable');
+          }
+        }
+
+        createOpts.url = chrome.runtime.getURL(
+          `screenshot-studio.html?draft=${encodeURIComponent(draftId)}&src=${src}`
+        );
+        const tab = await chrome.tabs.create(createOpts);
+        sendResponse({ success: true, draftId, tabId: tab?.id || null });
+      } catch (err) {
+        sendResponse({ success: false, error: err?.message || 'Failed to launch Screenshot Studio' });
+      }
+    })();
+    return true;
+  }
+
   if (request.type === 'OPEN_SIDEPANEL') {
     (async () => {
       const targetTab = request.tab || 'current';
@@ -1196,7 +1261,41 @@ if (chrome.tabs?.onRemoved) {
   });
 }
 
+// Event-driven SPA URL change relay (replaces 500ms per-tab setInterval polling)
+if (chrome.tabs?.onUpdated) {
+  chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+    if (!changeInfo || typeof changeInfo.url !== 'string') return;
+    if (!changeInfo.url.startsWith('http://') && !changeInfo.url.startsWith('https://')) return;
+    chrome.tabs.sendMessage(tabId, {
+      action: 'urlChanged',
+      url: changeInfo.url
+    }).catch(() => {
+      // Expected when tab has no content script or is still initializing
+    });
+  });
+}
+
 // ========== EXTENSION UPDATE & INSTALL HANDLING ==========
+
+async function runOneTimeStorageHousekeeping() {
+  if (typeof DataMigration === 'undefined') return;
+  try {
+    await DataMigration.migrateAll?.();
+  } catch (err) {
+    console.error('[Background] DataMigration.migrateAll failed:', err);
+  }
+  try {
+    await DataMigration.pruneEmptyDefaultLayers?.();
+  } catch (err) {
+    console.error('[Background] DataMigration.pruneEmptyDefaultLayers failed:', err);
+  }
+}
+
+if (chrome.runtime?.onStartup) {
+  chrome.runtime.onStartup.addListener(() => {
+    runOneTimeStorageHousekeeping();
+  });
+}
 
 chrome.runtime.onInstalled.addListener(async (details) => {
   console.log('[Background] Pena installed/updated:', details.reason);
@@ -1205,18 +1304,24 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   const featureVersion = (typeof PenaV2 !== 'undefined' && PenaV2.FEATURE_ONBOARDING_VERSION) || '2.0.0';
 
   if (details.reason === 'update' && typeof DataMigration !== 'undefined') {
-    DataMigration.createBackup?.().catch((error) => {
+    try {
+      await DataMigration.createBackup?.();
+    } catch (error) {
       console.error('[Background] Workspace backup failed:', error);
-    });
+    }
 
-    DataMigration.restoreLatestBackupIfMissing?.().then((result) => {
+    try {
+      const result = await DataMigration.restoreLatestBackupIfMissing?.();
       if (result?.restored) {
         console.log('[Background] Workspace data restored from backup', result.backupKey);
       }
-    }).catch((error) => {
+    } catch (error) {
       console.error('[Background] Workspace restore failed:', error);
-    });
+    }
   }
+
+  // Run one-time migration & empty-layer housekeeping non-blockingly so install onboarding isn't delayed
+  runOneTimeStorageHousekeeping().catch(() => {});
 
   try {
     const syncRes = await chrome.storage.sync.get([

@@ -70,6 +70,7 @@ const StickyNotes = (function() {
   let visibleNoteIds = new Set();
   let pinnedSyncRaf = null;
   let pinnedScrollHandler = null;
+  let virtualScrollHandler = null;
 
   function refreshNoteColorsFromHighlighter() {
     if (typeof Highlighter !== 'undefined' && typeof Highlighter.getColors === 'function') {
@@ -305,9 +306,62 @@ const StickyNotes = (function() {
 
   function initPinnedScrollTracking() {
     if (pinnedScrollHandler) return;
-    pinnedScrollHandler = () => schedulePinnedSync();
+    pinnedScrollHandler = () => {
+      if (Object.keys(notes).length === 0) return;
+      schedulePinnedSync();
+    };
     window.addEventListener('scroll', pinnedScrollHandler, { capture: true, passive: true });
     window.addEventListener('resize', pinnedScrollHandler, { passive: true });
+  }
+
+  function stopPinnedScrollTracking() {
+    if (pinnedScrollHandler) {
+      window.removeEventListener('scroll', pinnedScrollHandler, { capture: true });
+      window.removeEventListener('resize', pinnedScrollHandler);
+      pinnedScrollHandler = null;
+    }
+    if (pinnedSyncRaf) {
+      cancelAnimationFrame(pinnedSyncRaf);
+      pinnedSyncRaf = null;
+    }
+  }
+
+  function stopBroadcastChannel() {
+    if (broadcastChannel) {
+      try { broadcastChannel.close(); } catch (_) {}
+      broadcastChannel = null;
+    }
+  }
+
+  function stopVirtualScrolling() {
+    if (virtualScrollHandler) {
+      window.removeEventListener('scroll', virtualScrollHandler);
+      virtualScrollHandler = null;
+    }
+  }
+
+  /**
+   * Lazily activate/deactivate capture-phase scroll tracking, BroadcastChannel,
+   * lazy-load observer, and keyboard blocker based on whether notes exist on this page.
+   */
+  function syncActiveNoteListeners() {
+    const hasNotes = Object.keys(notes).length > 0;
+    if (hasNotes) {
+      if (typeof NoteKeyboardBlocker !== 'undefined' && typeof NoteKeyboardBlocker.init === 'function') {
+        NoteKeyboardBlocker.init();
+      }
+      if (!broadcastChannel) initBroadcastChannel();
+      if (!lazyLoadObserver) initLazyLoadObserver();
+      initPinnedScrollTracking();
+    } else {
+      stopPinnedScrollTracking();
+      stopBroadcastChannel();
+      stopVirtualScrolling();
+      if (lazyLoadObserver) {
+        lazyLoadObserver.disconnect();
+        lazyLoadObserver = null;
+      }
+    }
   }
 
   async function pinNoteToPoint(noteId, clientX, clientY) {
@@ -413,36 +467,23 @@ const StickyNotes = (function() {
       console.warn('[StickyNotes] DOM not ready after timeout, proceeding anyway');
     }
 
-    // Initialize keyboard blocker
-    if (typeof NoteKeyboardBlocker !== 'undefined') {
-      NoteKeyboardBlocker.init();
-    }
-
-    // Initialize BroadcastChannel for cross-tab sync
-    initBroadcastChannel();
-
-    // Initialize lazy-load observer
-    initLazyLoadObserver();
-
-    // Initialize pinned scrollable area tracking
-    initPinnedScrollTracking();
-    
     await loadNotes();
     
     // Check if virtual scrolling should be enabled
     const noteCount = Object.keys(notes).length;
     virtualScrollEnabled = noteCount > VIRTUAL_SCROLL_THRESHOLD;
     
-    if (virtualScrollEnabled) {
-      console.log('[StickyNotes] Virtual scrolling enabled for', noteCount, 'notes');
-      setupVirtualScrolling();
-    } else {
-      renderNotes();
+    if (noteCount > 0) {
+      syncActiveNoteListeners();
+      if (virtualScrollEnabled) {
+        setupVirtualScrolling();
+      } else {
+        renderNotes();
+      }
     }
     
     isInitialized = true;
     checkPendingStickyScroll();
-    console.log('[StickyNotes] Initialized with', noteCount, 'notes');
   }
 
   /**
@@ -741,15 +782,16 @@ const StickyNotes = (function() {
    * Setup virtual scrolling for large number of notes
    */
   function setupVirtualScrolling() {
+    stopVirtualScrolling();
     // Calculate visible range based on viewport
     updateVisibleNotes();
 
-    // Throttled scroll handler
-    const scrollHandler = throttle(() => {
+    // Throttled passive scroll handler so Chrome's compositor thread is never blocked
+    virtualScrollHandler = throttle(() => {
       updateVisibleNotes();
     }, 100);
 
-    window.addEventListener('scroll', scrollHandler);
+    window.addEventListener('scroll', virtualScrollHandler, { passive: true });
   }
 
   /**
@@ -1039,10 +1081,27 @@ const StickyNotes = (function() {
     }));
   }
 
+  async function hasSavedNotesForCurrentUrl() {
+    try {
+      const key = getStorageKey();
+      const oldKey = getOldStorageKey();
+      const res = await new Promise((resolve) => {
+        chrome.storage.local.get([key, oldKey], (result) => resolve(result || {}));
+      });
+      const existing = res[key] || res[oldKey] || {};
+      return Object.keys(existing).length > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /**
    * Create a new sticky note (Enhanced with rich text support)
    */
   async function createNote(options = {}) {
+    if (!isInitialized) {
+      await init();
+    }
     const {
       colorId,
       title = '',
@@ -1103,7 +1162,11 @@ const StickyNotes = (function() {
         return null;
       }
     }
-    
+
+    if (typeof LayerManager !== 'undefined' && typeof LayerManager.ensurePersisted === 'function') {
+      await LayerManager.ensurePersisted();
+    }
+    syncActiveNoteListeners();
     await saveNotes();
     renderNote(note);
     const noteEl = document.querySelector(`[data-note-id="${noteId}"]`);
@@ -1127,14 +1190,6 @@ const StickyNotes = (function() {
     
     // Broadcast creation to other tabs
     broadcastChange('noteCreated', noteId, note);
-    
-    // Focus editor
-    setTimeout(() => {
-      const editor = document.querySelector(`[data-note-id="${noteId}"] .exl-hl-note-editor`);
-      if (editor) {
-        editor.focus();
-      }
-    }, 100);
 
     console.log('[StickyNotes] Created note:', noteId);
     return noteId;
@@ -1296,6 +1351,7 @@ const StickyNotes = (function() {
     const noteEl = document.querySelector(`[data-note-id="${noteId}"]`);
     if (noteEl) noteEl.remove();
     if (notes[noteId]) delete notes[noteId];
+    syncActiveNoteListeners();
   }
 
   /**
@@ -1409,8 +1465,9 @@ const StickyNotes = (function() {
     delete notes[noteId];
     await saveNotes();
     
-    // Broadcast deletion
+    // Broadcast deletion before potentially closing channel when last note is removed
     broadcastChange('noteDeleted', noteId);
+    syncActiveNoteListeners();
     
     console.log('[StickyNotes] Deleted note:', noteId);
   }
@@ -1978,6 +2035,10 @@ const StickyNotes = (function() {
     const key = getStorageKey();
     if (data[key]) {
       notes = data[key];
+      if (Object.keys(notes).length > 0 && typeof LayerManager !== 'undefined' && typeof LayerManager.ensurePersisted === 'function') {
+        await LayerManager.ensurePersisted();
+      }
+      syncActiveNoteListeners();
       await saveNotes();
       renderNotes();
       console.log('[StickyNotes] Imported', Object.keys(notes).length, 'notes');
@@ -2001,27 +2062,16 @@ const StickyNotes = (function() {
       NoteKeyboardBlocker.cleanup();
     }
     
-    // Disconnect observers
+    // Disconnect observers & scroll listeners
+    stopPinnedScrollTracking();
+    stopVirtualScrolling();
     if (lazyLoadObserver) {
       lazyLoadObserver.disconnect();
       lazyLoadObserver = null;
     }
-
-    if (pinnedScrollHandler) {
-      window.removeEventListener('scroll', pinnedScrollHandler, { capture: true });
-      window.removeEventListener('resize', pinnedScrollHandler);
-      pinnedScrollHandler = null;
-    }
-    if (pinnedSyncRaf) {
-      cancelAnimationFrame(pinnedSyncRaf);
-      pinnedSyncRaf = null;
-    }
     
     // Close broadcast channel
-    if (broadcastChannel) {
-      broadcastChannel.close();
-      broadcastChannel = null;
-    }
+    stopBroadcastChannel();
     
     console.log('[StickyNotes] Cleaned up');
   }
@@ -2047,12 +2097,14 @@ const StickyNotes = (function() {
     // Check if virtual scrolling should be enabled
     const noteCount = Object.keys(notes).length;
     virtualScrollEnabled = noteCount > VIRTUAL_SCROLL_THRESHOLD;
+    syncActiveNoteListeners();
     
-    if (virtualScrollEnabled) {
-      console.log('[StickyNotes] Virtual scrolling enabled for', noteCount, 'notes');
-      setupVirtualScrolling();
-    } else {
-      renderNotes();
+    if (noteCount > 0) {
+      if (virtualScrollEnabled) {
+        setupVirtualScrolling();
+      } else {
+        renderNotes();
+      }
     }
     
     console.log('[StickyNotes] Layer switched, loaded', noteCount, 'notes');
@@ -2088,12 +2140,14 @@ const StickyNotes = (function() {
     // Check if virtual scrolling should be enabled
     const noteCount = Object.keys(notes).length;
     virtualScrollEnabled = noteCount > VIRTUAL_SCROLL_THRESHOLD;
+    syncActiveNoteListeners();
     
-    if (virtualScrollEnabled) {
-      console.log('[StickyNotes] Virtual scrolling enabled for', noteCount, 'notes');
-      setupVirtualScrolling();
-    } else {
-      renderNotes();
+    if (noteCount > 0) {
+      if (virtualScrollEnabled) {
+        setupVirtualScrolling();
+      } else {
+        renderNotes();
+      }
     }
     checkPendingStickyScroll();
     
@@ -2289,6 +2343,7 @@ const StickyNotes = (function() {
 
   return {
     init,
+    hasSavedNotesForCurrentUrl,
     createNote,
     createNoteFromHighlight,
     startHighlightPickerForNote,
@@ -2303,6 +2358,12 @@ const StickyNotes = (function() {
     showNote,
     scrollToNote,
     focusNote,
+    getPerfStats: () => ({
+      pinnedScrollAttached: Boolean(pinnedScrollHandler),
+      broadcastActive: Boolean(broadcastChannel),
+      virtualScrollAttached: Boolean(virtualScrollHandler),
+      noteCount: Object.keys(notes).length
+    }),
     cleanup,
     switchLayer,
     reloadForNewUrl

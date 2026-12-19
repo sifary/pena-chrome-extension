@@ -9,36 +9,91 @@ const LayerManager = (function() {
 
   const STORAGE_KEY_PREFIX = 'exl_layers_';
   const ACTIVE_LAYER_KEY = 'exl_active_layer';
+  const DEFAULT_LAYER_ID = 'default';
+  const DEFAULT_LAYER_NAME = 'Layer 1';
   
   let layers = {};
   let activeLayerId = null;
   let isInitialized = false;
+  let isPersisted = false;
+
+  function createVirtualDefaultLayer() {
+    const now = Date.now();
+    layers = {
+      [DEFAULT_LAYER_ID]: {
+        id: DEFAULT_LAYER_ID,
+        name: DEFAULT_LAYER_NAME,
+        created: now,
+        modified: now
+      }
+    };
+    activeLayerId = DEFAULT_LAYER_ID;
+    isPersisted = false;
+  }
+
+  function getActiveStorageKey() {
+    return ACTIVE_LAYER_KEY + '_' + window.location.href;
+  }
 
   /**
-   * Initialize layer manager
+   * Load both layers and activeLayerId in a single storage IPC read (zero writes on passive visits).
+   */
+  async function loadLayerStateForCurrentUrl() {
+    return new Promise((resolve) => {
+      const layersKey = getStorageKey();
+      const activeKey = getActiveStorageKey();
+      chrome.storage.local.get([layersKey, activeKey], (result) => {
+        if (chrome.runtime.lastError) {
+          console.error('[LayerManager] Error loading layer state:', chrome.runtime.lastError);
+          createVirtualDefaultLayer();
+          resolve();
+          return;
+        }
+
+        const storedLayers = result?.[layersKey];
+        const storedActive = result?.[activeKey] || null;
+        if (storedLayers && typeof storedLayers === 'object' && Object.keys(storedLayers).length > 0) {
+          layers = storedLayers;
+          activeLayerId = (storedActive && layers[storedActive]) ? storedActive : Object.keys(layers)[0];
+          isPersisted = true;
+        } else {
+          createVirtualDefaultLayer();
+        }
+        resolve();
+      });
+    });
+  }
+
+  /**
+   * Persist virtual default layer lazily on first real user write (highlight, note, layer mutation).
+   */
+  async function ensurePersisted() {
+    if (isPersisted) return true;
+    if (Object.keys(layers).length === 0) {
+      createVirtualDefaultLayer();
+    }
+    return new Promise((resolve) => {
+      const layersKey = getStorageKey();
+      const activeKey = getActiveStorageKey();
+      chrome.storage.local.set({ [layersKey]: layers, [activeKey]: activeLayerId }, () => {
+        if (chrome.runtime.lastError) {
+          console.error('[LayerManager] Error persisting layer state:', chrome.runtime.lastError);
+          resolve(false);
+          return;
+        }
+        isPersisted = true;
+        resolve(true);
+      });
+    });
+  }
+
+  /**
+   * Initialize layer manager (strictly lazy: 0 storage writes on passive visits)
    */
   async function init() {
     if (isInitialized) return;
-    
-    console.log('[LayerManager] Initializing...');
-    
-    await loadLayers();
-    await loadActiveLayer();
-    
-    // Ensure at least one layer exists
-    if (Object.keys(layers).length === 0) {
-      await createLayer('Layer 1');
-    }
-    
-    // Ensure we have an active layer
-    if (!activeLayerId || !layers[activeLayerId]) {
-      const firstLayerId = Object.keys(layers)[0];
-      await setActiveLayer(firstLayerId);
-    }
-    
+    await loadLayerStateForCurrentUrl();
     isInitialized = true;
-    console.log('[LayerManager] Initialized with', Object.keys(layers).length, 'layers');
-    console.log('[LayerManager] Active layer:', activeLayerId);
   }
 
   /**
@@ -75,11 +130,14 @@ const LayerManager = (function() {
   async function saveLayers() {
     return new Promise((resolve) => {
       const key = getStorageKey();
-      chrome.storage.local.set({ [key]: layers }, () => {
+      const payload = isPersisted
+        ? { [key]: layers }
+        : { [key]: layers, [getActiveStorageKey()]: activeLayerId };
+      chrome.storage.local.set(payload, () => {
         if (chrome.runtime.lastError) {
           console.error('[LayerManager] Error saving layers:', chrome.runtime.lastError);
         } else {
-          console.log('[LayerManager] Saved', Object.keys(layers).length, 'layers');
+          isPersisted = true;
         }
         resolve();
       });
@@ -248,23 +306,14 @@ const LayerManager = (function() {
   }
 
   /**
-   * Reload layers for a new URL (SPA route change)
+   * Reload layers for a new URL (SPA route change — strictly lazy, 0 writes on passive visits)
    */
   async function reloadForNewUrl() {
     layers = {};
     activeLayerId = null;
-    await loadLayers();
-    await loadActiveLayer();
-
-    if (Object.keys(layers).length === 0) {
-      await createLayer('Layer 1');
-    }
-    if (!activeLayerId || !layers[activeLayerId]) {
-      const firstLayerId = Object.keys(layers)[0];
-      await setActiveLayer(firstLayerId);
-    }
+    isPersisted = false;
+    await loadLayerStateForCurrentUrl();
     isInitialized = true;
-    console.log('[LayerManager] Reloaded for new URL, active layer:', activeLayerId);
   }
 
   /**
@@ -277,9 +326,12 @@ const LayerManager = (function() {
     }
 
     activeLayerId = layerId;
-    await saveActiveLayer();
+    if (!isPersisted) {
+      await saveLayers();
+    } else {
+      await saveActiveLayer();
+    }
     
-    console.log('[LayerManager] Active layer set to:', layerId);
     return true;
   }
 
@@ -351,11 +403,13 @@ const LayerManager = (function() {
     layers = {};
     activeLayerId = null;
     isInitialized = false;
-    console.log('[LayerManager] Cleaned up');
+    isPersisted = false;
   }
 
   return {
     init,
+    ensurePersisted,
+    isPersisted: () => isPersisted,
     reloadForNewUrl,
     createLayer,
     renameLayer,

@@ -150,17 +150,34 @@ function openSafeTabUrl(rawUrl) {
 
 // Initialization
 document.addEventListener('DOMContentLoaded', async () => {
-  // Check Chrome Built-in on-device AI availability (100% local, hidden when unavailable)
-  aiAvailable = typeof AI !== 'undefined' && typeof AI.init === 'function' ? await AI.init() : false;
-  const aiToolsEl = document.querySelector('.ai-tools');
-  if (aiToolsEl) {
-    aiToolsEl.classList.toggle('hidden', !aiAvailable);
-  }
-
+  // Attach tab & control listeners immediately so early clicks/changes are never dropped
   setupTabs();
   setupEventListeners();
-  await initStorageQuotaToggle();
-  await updateCurrentTab();
+
+  // Check Chrome Built-in on-device AI availability non-blockingly (.ai-tools starts hidden in HTML)
+  const aiToolsEl = document.querySelector('.ai-tools');
+  if (aiToolsEl) aiToolsEl.classList.add('hidden');
+  if (typeof AI !== 'undefined' && typeof AI.init === 'function') {
+    Promise.resolve(AI.init())
+      .then((available) => {
+        aiAvailable = Boolean(available);
+        if (aiToolsEl) aiToolsEl.classList.toggle('hidden', !aiAvailable);
+      })
+      .catch(() => {
+        aiAvailable = false;
+      });
+  }
+
+  // Handle initial ?tab= query parameter right away before async storage/tab calls
+  const initialTab = new URLSearchParams(window.location.search).get('tab');
+  if (initialTab) {
+    focusTab(initialTab);
+  }
+
+  await Promise.all([
+    initStorageQuotaToggle(),
+    updateCurrentTab()
+  ]);
   
   // Listen for tab updates to refresh the view
   chrome.tabs.onActivated.addListener(updateCurrentTab);
@@ -223,11 +240,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   initV11SidepanelEnhancements();
 
-  // Handle initial ?tab= query parameter (used by fallback popup window) or pending session tab
-  const initialTab = new URLSearchParams(window.location.search).get('tab');
-  if (initialTab) {
-    focusTab(initialTab);
-  } else if (chrome.storage?.session) {
+  // Handle pending session tab when opened without an explicit ?tab= parameter
+  if (!initialTab && chrome.storage?.session) {
     try {
       const pending = await chrome.storage.session.get(['penaPendingSidepanelTab', 'penaPendingSidepanelPayload']);
       if (pending?.penaPendingSidepanelTab) {
@@ -2287,13 +2301,15 @@ function renderScreenshotCard(item, payload) {
     const baseName = sanitizeFilename(titleInput.value || item.title, item.id || 'screenshot');
     switch (act) {
       case 'edit': {
-        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-        if (!tab?.id || !tab.url?.startsWith('http')) {
-          showSpToast('Switch to an http/https webpage tab to open Annotation Studio.');
+        if (!item?.key) {
+          showSpToast('Screenshot storage key is unavailable.');
           return;
         }
-        chrome.tabs.sendMessage(tab.id, { action: 'editSavedScreenshot', item }).catch(() => {
-          showSpToast('Reload the active webpage to open Annotation Studio.');
+        const studioUrl = chrome.runtime.getURL(
+          `screenshot-studio.html?editKey=${encodeURIComponent(item.key)}`
+        );
+        chrome.tabs.create({ url: studioUrl, active: true }).catch(() => {
+          showSpToast('Could not open Screenshot Studio.');
         });
         break;
       }

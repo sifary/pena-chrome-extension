@@ -57,6 +57,12 @@ const Highlighter = (function() {
   let v2KeyUpHandler = null;
   let v2PointerMoveHandler = null;
   let v2ScrollResizeHandler = null;
+  let v2PointerMoveAttached = false;
+  let v2ScrollResizeAttached = false;
+  let contentObserverActive = false;
+  let contentObserverCapTimer = null;
+  let hitTestEfpCalls = 0;
+  const CONTENT_OBSERVER_MAX_MS = 15000;
   let floatingButtonElement = null;
   let floatingButtonPosition = { x: null, y: null };
   let radialMenuState = {
@@ -348,17 +354,11 @@ const Highlighter = (function() {
     }
     if (!tmSurfacesListener) {
       tmSurfacesListener = () => {
-        refreshAllHighlightPolarities();
+        if (Object.keys(highlights).length > 0) {
+          refreshAllHighlightPolarities();
+        }
       };
       document.addEventListener('tm:surfaces-updated', tmSurfacesListener);
-    }
-    if (!hostThemeObserver && typeof MutationObserver !== 'undefined') {
-      hostThemeObserver = new MutationObserver(() => {
-        scheduleHostThemeRefresh();
-      });
-      const rootAttrOpts = { attributes: true, attributeFilter: ['class', 'data-theme', 'data-color-mode', 'style'] };
-      if (document.documentElement) hostThemeObserver.observe(document.documentElement, rootAttrOpts);
-      if (document.body) hostThemeObserver.observe(document.body, rootAttrOpts);
     }
 
     await loadHighlights();
@@ -367,7 +367,8 @@ const Highlighter = (function() {
     await loadSelectionToolbarPreference();
     setupSelectionToolbar();
     handleSelectionPreferenceChange(selectionToolbarPref);
-    setupContentObserver(); // Watch for dynamic content
+    setupContentObserver(); // Creates lazy observer; only attaches while pendingHighlights.size > 0
+    syncV2InteractionListeners();
 
     if (typeof window !== 'undefined' && window.ThemeMismatchPrompt && !mismatchPrompt) {
       mismatchPrompt = window.ThemeMismatchPrompt.create({
@@ -1311,37 +1312,111 @@ const Highlighter = (function() {
   }
 
   /**
-   * Setup MutationObserver to watch for dynamic content loading
-   * (Critical for Aura/Lightning components that load asynchronously)
+   * Lazily attach/detach high-frequency pointermove, scroll/resize, and host-theme
+   * observers so pages with 0 highlights and closed overlay incur zero idle CPU/layout cost.
+   */
+  function syncV2InteractionListeners() {
+    const hasHighlights = Object.keys(highlights).length > 0;
+    const isOverlayOpen = Boolean(v2Overlay?.isOpen);
+
+    if (v2PointerMoveHandler) {
+      if (hasHighlights && !v2PointerMoveAttached) {
+        document.addEventListener('pointermove', v2PointerMoveHandler, { passive: true });
+        v2PointerMoveAttached = true;
+      } else if (!hasHighlights && v2PointerMoveAttached) {
+        document.removeEventListener('pointermove', v2PointerMoveHandler);
+        v2PointerMoveAttached = false;
+      }
+    }
+
+    if (v2ScrollResizeHandler) {
+      const needScroll = isOverlayOpen;
+      if (needScroll && !v2ScrollResizeAttached) {
+        window.addEventListener('scroll', v2ScrollResizeHandler, { passive: true });
+        window.addEventListener('resize', v2ScrollResizeHandler, { passive: true });
+        v2ScrollResizeAttached = true;
+      } else if (!needScroll && v2ScrollResizeAttached) {
+        window.removeEventListener('scroll', v2ScrollResizeHandler);
+        window.removeEventListener('resize', v2ScrollResizeHandler);
+        v2ScrollResizeAttached = false;
+      }
+    }
+
+    if (typeof MutationObserver !== 'undefined') {
+      if (hasHighlights && !hostThemeObserver) {
+        hostThemeObserver = new MutationObserver(() => {
+          scheduleHostThemeRefresh();
+        });
+        const rootAttrOpts = { attributes: true, attributeFilter: ['class', 'data-theme', 'data-color-mode', 'style'] };
+        if (document.documentElement) hostThemeObserver.observe(document.documentElement, rootAttrOpts);
+        if (document.body) hostThemeObserver.observe(document.body, rootAttrOpts);
+      } else if (!hasHighlights && hostThemeObserver) {
+        hostThemeObserver.disconnect();
+        hostThemeObserver = null;
+        clearTimeout(hostThemeRefreshTimer);
+        hostThemeRefreshTimer = null;
+      }
+    }
+  }
+
+  function stopContentObserver() {
+    if (contentObserver) {
+      clearTimeout(contentObserver.timer);
+      if (contentObserverActive) {
+        contentObserver.disconnect();
+        contentObserverActive = false;
+      }
+    }
+    if (contentObserverCapTimer) {
+      clearTimeout(contentObserverCapTimer);
+      contentObserverCapTimer = null;
+    }
+  }
+
+  function syncContentObserver() {
+    if (pendingHighlights.size === 0) {
+      stopContentObserver();
+      return;
+    }
+    if (!document.body || typeof MutationObserver === 'undefined') return;
+    if (!contentObserver) {
+      contentObserver = new MutationObserver((mutations) => {
+        if (pendingHighlights.size === 0) {
+          stopContentObserver();
+          return;
+        }
+
+        const hasContentChange = mutations.some((m) => {
+          const el = m.target?.nodeType === 1 ? m.target : m.target?.parentElement;
+          if (!el) return false;
+          return !el.closest('[contenteditable], [role="textbox"], textarea, input, #pena-formatter-toast, #exl-hl-banner');
+        });
+        if (!hasContentChange) return;
+
+        clearTimeout(contentObserver.timer);
+        contentObserver.timer = setTimeout(() => {
+          retryPendingHighlights();
+        }, 500);
+      });
+    }
+    if (!contentObserverActive) {
+      contentObserver.observe(document.body, {
+        childList: true,
+        subtree: true
+      });
+      contentObserverActive = true;
+      clearTimeout(contentObserverCapTimer);
+      contentObserverCapTimer = setTimeout(() => {
+        stopContentObserver();
+      }, CONTENT_OBSERVER_MAX_MS);
+    }
+  }
+
+  /**
+   * Setup lazy MutationObserver (only observes while pendingHighlights.size > 0)
    */
   function setupContentObserver() {
-    contentObserver = new MutationObserver((mutations) => {
-      // Only retry if we have pending highlights
-      if (pendingHighlights.size === 0) return;
-
-      const hasContentChange = mutations.some((m) => {
-        const el = m.target?.nodeType === 1 ? m.target : m.target?.parentElement;
-        if (!el) return false;
-        return !el.closest('[contenteditable], [role="textbox"], textarea, input, #pena-formatter-toast, #exl-hl-banner');
-      });
-      if (!hasContentChange) return;
-
-      // Debounce: wait for content to settle
-      clearTimeout(contentObserver.timer);
-      contentObserver.timer = setTimeout(() => {
-        console.log('[Highlighter] Content changed, retrying', pendingHighlights.size, 'pending highlights');
-        retryPendingHighlights();
-      }, 500);
-    });
-
-    // Observe content areas for changes
-    contentObserver.observe(document.body, {
-      childList: true,
-      subtree: true,
-      characterData: true
-    });
-
-    console.log('[Highlighter] Content observer active');
+    syncContentObserver();
   }
 
   /**
@@ -1673,7 +1748,11 @@ const Highlighter = (function() {
     // Store highlight data with composite anchor and metadata
     highlights[highlightId] = record;
 
+    if (typeof LayerManager !== 'undefined' && typeof LayerManager.ensurePersisted === 'function') {
+      await LayerManager.ensurePersisted();
+    }
     await saveHighlights();
+    syncV2InteractionListeners();
     const colorKey = typeof PenaV2 !== 'undefined' && PenaV2.normalizeColorIdToKey
       ? PenaV2.normalizeColorIdToKey(currentColor.id)
       : 'amber';
@@ -1718,7 +1797,10 @@ const Highlighter = (function() {
     });
 
     delete highlights[highlightId];
+    pendingHighlights.delete(highlightId);
     await saveHighlights();
+    syncV2InteractionListeners();
+    syncContentObserver();
     
     console.log('[Highlighter] Removed highlight:', highlightId);
   }
@@ -1808,25 +1890,16 @@ const Highlighter = (function() {
   }
 
   function scheduleOrphanSettleCheck() {
-    if (tmPolarityListener) {
-      document.removeEventListener('tm:polarity-changed', tmPolarityListener);
-      tmPolarityListener = null;
-    }
-    if (tmSurfacesListener) {
-      document.removeEventListener('tm:surfaces-updated', tmSurfacesListener);
-      tmSurfacesListener = null;
-    }
-    if (hostThemeObserver) {
-      hostThemeObserver.disconnect();
-      hostThemeObserver = null;
-    }
-    clearTimeout(hostThemeRefreshTimer);
-    hostThemeRefreshTimer = null;
-
     clearTimeout(orphanSettleTimer);
-    if (pendingHighlights.size === 0) return;
+    if (pendingHighlights.size === 0) {
+      stopContentObserver();
+      return;
+    }
     orphanSettleTimer = setTimeout(async () => {
-      if (pendingHighlights.size === 0) return;
+      if (pendingHighlights.size === 0) {
+        stopContentObserver();
+        return;
+      }
       let changed = false;
       for (const id of Array.from(pendingHighlights)) {
         const hl = highlights[id];
@@ -1847,6 +1920,7 @@ const Highlighter = (function() {
       if (changed) {
         await saveHighlights();
       }
+      syncContentObserver();
     }, 3500);
   }
 
@@ -1867,6 +1941,8 @@ const Highlighter = (function() {
     highlights = {};
     pendingHighlights.clear();
     await saveHighlights();
+    syncV2InteractionListeners();
+    stopContentObserver();
     return true;
   }
 
@@ -1900,11 +1976,12 @@ const Highlighter = (function() {
     }
 
     if (pendingHighlights.size > 0) {
-      console.log('[Highlighter] Waiting for content to load for', pendingHighlights.size, 'highlights');
+      syncContentObserver();
       scheduleOrphanSettleCheck();
     } else {
-      console.log('[Highlighter] All highlights rendered successfully');
+      stopContentObserver();
     }
+    syncV2InteractionListeners();
 
     // Check saved page version drift non-blockingly on revisit
     if (highlightList.length > 0) {
@@ -1927,13 +2004,16 @@ const Highlighter = (function() {
           pendingHighlights.delete(highlightId);
           highlight.lastRevisitedAt = Date.now();
           if (res.metadataChanged) metadataChanged = true;
-          console.log('[Highlighter] Successfully rendered pending highlight:', highlightId);
         }
       } else {
         pendingHighlights.delete(highlightId);
       }
       
-      await new Promise(resolve => setTimeout(resolve, 0));
+      if (typeof scheduler !== 'undefined' && typeof scheduler.yield === 'function') {
+        await scheduler.yield();
+      } else {
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
     }
 
     if (metadataChanged) {
@@ -1941,26 +2021,12 @@ const Highlighter = (function() {
     }
 
     if (pendingHighlights.size === 0) {
-      if (tmPolarityListener) {
-      document.removeEventListener('tm:polarity-changed', tmPolarityListener);
-      tmPolarityListener = null;
-    }
-    if (tmSurfacesListener) {
-      document.removeEventListener('tm:surfaces-updated', tmSurfacesListener);
-      tmSurfacesListener = null;
-    }
-    if (hostThemeObserver) {
-      hostThemeObserver.disconnect();
-      hostThemeObserver = null;
-    }
-    clearTimeout(hostThemeRefreshTimer);
-    hostThemeRefreshTimer = null;
-
-    clearTimeout(orphanSettleTimer);
-      console.log('[Highlighter] All highlights rendered successfully');
+      clearTimeout(orphanSettleTimer);
+      stopContentObserver();
     } else {
       scheduleOrphanSettleCheck();
     }
+    syncV2InteractionListeners();
   }
 
   /**
@@ -2282,11 +2348,14 @@ const Highlighter = (function() {
       return getHighlightRecordById(id);
     },
     hitTest(clientX, clientY, clickTarget = null) {
+      if (Object.keys(highlights).length === 0) return null;
       const targetEl = clickTarget && clickTarget.nodeType === Node.ELEMENT_NODE
         ? clickTarget
         : (clickTarget && clickTarget.parentElement ? clickTarget.parentElement : null);
       let span = targetEl?.closest?.(`.${HIGHLIGHT_CLASS_PREFIX}[data-highlight-id]`);
-      if (!span && typeof document.elementFromPoint === 'function') {
+      // Only invoke document.elementFromPoint (which forces layout) when no DOM event target was supplied
+      if (!span && !clickTarget && typeof document.elementFromPoint === 'function') {
+        hitTestEfpCalls += 1;
         const ptEl = document.elementFromPoint(clientX, clientY);
         span = ptEl?.closest?.(`.${HIGHLIGHT_CLASS_PREFIX}[data-highlight-id]`);
       }
@@ -2439,10 +2508,11 @@ const Highlighter = (function() {
 
     v2PointerMoveHandler = (e) => {
       if (!v2Overlay || hoverPending || v2Overlay.isOpen || pointerDownPos || isSiteDisabled) return;
+      if (Object.keys(highlights).length === 0) return;
       hoverPending = true;
       requestAnimationFrame(() => {
         hoverPending = false;
-        if (!v2Overlay || v2Overlay.isOpen) return;
+        if (!v2Overlay || v2Overlay.isOpen || Object.keys(highlights).length === 0) return;
         const hit = highlightEngineAdapter.hitTest(e.clientX, e.clientY, e.target);
         if (hit && hit.note) v2Overlay.showHoverNote(hit);
         else v2Overlay.hideHoverNote();
@@ -2450,19 +2520,31 @@ const Highlighter = (function() {
     };
 
     v2ScrollResizeHandler = () => {
-      if (scrollRaf) return;
+      if (!v2Overlay?.isOpen || scrollRaf) return;
       scrollRaf = requestAnimationFrame(() => {
         scrollRaf = null;
         if (v2Overlay?.isOpen) v2Overlay.reposition();
       });
     };
 
+    // Keep high-frequency scroll/resize listener dynamically synced with overlay open state
+    const origOpen = v2Overlay.open.bind(v2Overlay);
+    v2Overlay.open = (...args) => {
+      const res = origOpen(...args);
+      syncV2InteractionListeners();
+      return res;
+    };
+    const origHide = v2Overlay.hide.bind(v2Overlay);
+    v2Overlay.hide = (...args) => {
+      const res = origHide(...args);
+      syncV2InteractionListeners();
+      return res;
+    };
+
     document.addEventListener('pointerdown', v2PointerDownHandler);
     document.addEventListener('pointerup', v2PointerUpHandler);
     document.addEventListener('keyup', v2KeyUpHandler);
-    document.addEventListener('pointermove', v2PointerMoveHandler, { passive: true });
-    window.addEventListener('scroll', v2ScrollResizeHandler, { passive: true });
-    window.addEventListener('resize', v2ScrollResizeHandler, { passive: true });
+    syncV2InteractionListeners();
   }
 
   /**
@@ -2687,11 +2769,8 @@ const Highlighter = (function() {
    */
   function cleanup() {
     // Disconnect content observer
-    if (contentObserver) {
-      contentObserver.disconnect();
-      contentObserver = null;
-      console.log('[Highlighter] Content observer disconnected');
-    }
+    stopContentObserver();
+    contentObserver = null;
 
     // Remove all highlight spans
     document.querySelectorAll(`.${HIGHLIGHT_CLASS_PREFIX}`).forEach(span => {
@@ -2735,12 +2814,18 @@ const Highlighter = (function() {
       v2KeyUpHandler = null;
     }
     if (v2PointerMoveHandler) {
-      document.removeEventListener('pointermove', v2PointerMoveHandler);
+      if (v2PointerMoveAttached) {
+        document.removeEventListener('pointermove', v2PointerMoveHandler);
+        v2PointerMoveAttached = false;
+      }
       v2PointerMoveHandler = null;
     }
     if (v2ScrollResizeHandler) {
-      window.removeEventListener('scroll', v2ScrollResizeHandler);
-      window.removeEventListener('resize', v2ScrollResizeHandler);
+      if (v2ScrollResizeAttached) {
+        window.removeEventListener('scroll', v2ScrollResizeHandler);
+        window.removeEventListener('resize', v2ScrollResizeHandler);
+        v2ScrollResizeAttached = false;
+      }
       v2ScrollResizeHandler = null;
     }
 
@@ -2788,6 +2873,15 @@ const Highlighter = (function() {
     hideSelectionToolbar,
     setPalettePolarity,
     getHighlightRecordsList,
+    getPerfStats: () => ({
+      v2PointerMoveAttached,
+      v2ScrollResizeAttached,
+      contentObserverActive,
+      hostThemeObserverActive: Boolean(hostThemeObserver),
+      hitTestEfpCalls,
+      highlightCount: Object.keys(highlights).length,
+      pendingCount: pendingHighlights.size
+    }),
     cleanup
   };
 })();

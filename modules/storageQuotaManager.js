@@ -618,24 +618,25 @@ const StorageQuotaManager = (function() {
     }
   }
 
+  let quotaPollInterval = null;
+
   /**
-   * Initialize module
+   * Initialize module (only starts periodic polling if quota enforcement is actually enabled)
    */
   function init() {
-    if (typeof Logger !== 'undefined') {
-      Logger.info('[StorageQuotaManager] Initializing');
-    }
-
     refreshEnforcementFlag();
     if (typeof SettingsManager !== 'undefined' && typeof SettingsManager.addChangeListener === 'function') {
       SettingsManager.addChangeListener(refreshEnforcementFlag);
     }
 
-    // Check quota on init
-    checkQuota();
-
-    // Periodic quota check (every 5 minutes)
-    setInterval(checkQuota, 5 * 60 * 1000);
+    if (isQuotaEnforced()) {
+      checkQuota();
+      if (!quotaPollInterval) {
+        quotaPollInterval = setInterval(() => {
+          if (isQuotaEnforced()) checkQuota();
+        }, 5 * 60 * 1000);
+      }
+    }
   }
 
   /**
@@ -700,14 +701,7 @@ const StorageQuotaManager = (function() {
   };
 })();
 
-// Auto-initialize
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => StorageQuotaManager.init());
-} else {
-  StorageQuotaManager.init();
-}
-
-// Export for module usage
+// Export for module usage (initialized on demand rather than auto-polling every tab)
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = StorageQuotaManager;
 }

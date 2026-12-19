@@ -553,173 +553,7 @@
 .exl-hl-color-10 { background-color: rgb(212, 207, 255); } /* Periwinkle */
 .exl-hl-color-11 { background-color: rgb(204, 207, 216); } /* Light Gray */
 
-/* ========== SELECTION TOOLBAR ========== */
-.exl-hl-selection-toolbar {
-  position: absolute;
-  min-width: 18rem;
-  max-width: 22rem;
-  background: linear-gradient(135deg, #f7fbff 0%, #eef2fb 100%);
-  border: 1px solid rgba(52, 64, 84, 0.16);
-  border-radius: 0.9rem;
-  box-shadow: 0 10px 30px rgba(16, 24, 40, 0.18), 0 0 0 1px rgba(255, 255, 255, 0.8) inset;
-  padding: 0.75rem 0.85rem 0.9rem 0.85rem;
-  z-index: 1000001;
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  color: #1f2937;
-  opacity: 0;
-  transform: translateY(-4px);
-  transition: opacity 150ms ease-out, transform 150ms ease-out, box-shadow 150ms ease-out;
-  backdrop-filter: blur(6px);
-  pointer-events: all;
-}
-
-.exl-hl-selection-toolbar::before {
-  content: '';
-  position: absolute;
-  inset: 0.5rem 0.5rem auto 0.5rem;
-  height: 3px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #7dd3fc 0%, #a5b4fc 50%, #fbcfe8 100%);
-  opacity: 0.8;
-}
-
-.exl-hl-selection-toolbar--pending {
-  box-shadow: 0 12px 36px rgba(16, 24, 40, 0.24), 0 0 0 1px rgba(37, 99, 235, 0.35) inset;
-}
-
-.exl-hl-selection-top {
-  display: flex;
-  gap: 0.75rem;
-  align-items: flex-start;
-  font-size: 11px;
-  line-height: 1.3;
-}
-
-.exl-hl-selection-options {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-
-.exl-hl-selection-option {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: start;
-  gap: 0.5rem;
-  padding: 0.55rem 0.6rem;
-  border-radius: 0.65rem;
-  background: rgba(255, 255, 255, 0.8);
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  cursor: pointer;
-  transition: border-color 120ms ease-out, box-shadow 120ms ease-out, transform 120ms ease-out;
-  font-size: 0.9rem;
-  color: #111827;
-}
-
-.exl-hl-selection-option:hover {
-  border-color: rgba(37, 99, 235, 0.4);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
-  transform: translateY(-1px);
-}
-
-.exl-hl-selection-option input {
-  accent-color: #2563eb;
-  margin-top: 0.05rem;
-}
-
-.exl-hl-selection-option span {
-  line-height: 1.35;
-  font-size: 11px;
-}
-
-.exl-hl-selection-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-}
-
-.exl-hl-selection-actions button {
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 0.65rem;
-  border: 1px solid rgba(148, 163, 184, 0.45);
-  background: linear-gradient(180deg, #ffffff 0%, #f3f4f6 100%);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
-  cursor: pointer;
-  font-size: 1.05rem;
-  color: #0f172a;
-  transition: transform 120ms ease-out, box-shadow 120ms ease-out, border-color 120ms ease-out;
-}
-
-.exl-hl-selection-actions button:hover {
-  transform: translateY(-1px);
-  border-color: rgba(37, 99, 235, 0.45);
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.18);
-}
-
-.exl-hl-selection-actions button:active {
-  transform: translateY(0);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12) inset;
-}
-
-.exl-hl-selection-actions button:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
-.exl-hl-selection-palette {
-  display: grid;
-  grid-template-columns: repeat(6, 1.75rem);
-  grid-auto-rows: auto;
-  justify-items: center;
-  row-gap: 0.35rem;
-  column-gap: 0.4rem;
-  align-items: center;
-  padding: 0.35rem 0.1rem 0 0.1rem;
-  max-width: 12.5rem;
-}
-
-.exl-hl-selection-color-chip {
-  width: 1.65rem;
-  height: 1.65rem;
-  border-radius: 0.45rem;
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  cursor: pointer;
-  transition: transform 120ms ease-out, box-shadow 120ms ease-out, border-color 120ms ease-out;
-  position: relative;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
-}
-
-.exl-hl-selection-color-chip:hover {
-  transform: translateY(-2px) scale(1.07);
-  border-color: rgba(37, 99, 235, 0.45);
-  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.18);
-}
-
-.exl-hl-selection-color-chip:active {
-  transform: scale(0.98);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12) inset;
-}
-
-.exl-hl-selection-toolbar .exl-hl-selection-palette:empty {
-  display: none;
-}
-
-.exl-hl-selection-top--hidden {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-6px);
-  transition: opacity 180ms ease-out, transform 180ms ease-out;
-}
+/* Legacy v1 selection toolbar removed — Popup Bar v2 renders inside Shadow DOM (shared/highlighter-overlay.js) */
 
 /* ========== STICKY NOTES (v2 Stacked Options Dock + Content Card) ========== */
 .exl-hl-note {
@@ -1442,6 +1276,29 @@
 
 .exl-hl-banner-close-btn:active {
   transform: scale(0.94);
+}
+
+/* ========== TOAST NOTIFICATION ========== */
+.exl-hl-toast {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(19, 23, 36, 0.96);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #f8fafc;
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(129, 140, 248, 0.42);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  z-index: 2147483647;
+  pointer-events: none;
+  animation: exl-hl-fade-in 160ms ease-out;
 }
 
 /* ========== UNDO NOTIFICATION ========== */
@@ -2182,308 +2039,7 @@ body.pena-hl-picker-active .exl-hl-highlight:hover {
   box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.45) !important;
 }
 
-/* ========== SCREENSHOT EDITING STUDIO (Dark-Glass Pena UI) ========== */
-#exl-annotation-modal {
-  position: fixed;
-  inset: 0;
-  background: rgba(7, 10, 21, 0.92);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  z-index: 2147483647;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  padding: 14px 16px 16px;
-  box-sizing: border-box;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
-  color: #f8fafc;
-}
-
-#exl-studio-toolbar {
-  background: rgba(19, 25, 42, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  padding: 7px 11px;
-  border-radius: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  align-items: center;
-  justify-content: center;
-  max-width: 96vw;
-  box-sizing: border-box;
-}
-
-.exl-studio-btn {
-  appearance: none;
-  padding: 5px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.05);
-  color: #e2e8f0;
-  border-radius: 7px;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.2;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 100ms ease;
-  white-space: nowrap;
-}
-
-.exl-studio-btn:hover:not(:disabled) {
-  background: rgba(99, 102, 241, 0.22);
-  border-color: rgba(129, 140, 248, 0.48);
-  color: #ffffff;
-}
-
-.exl-studio-btn:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
-.exl-studio-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.exl-studio-btn.is-active {
-  background: #4f46e5;
-  border-color: #818cf8;
-  color: #ffffff;
-  box-shadow: 0 2px 10px rgba(79, 70, 229, 0.45);
-}
-
-.exl-studio-btn.is-primary {
-  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
-  border-color: #818cf8;
-  color: #ffffff;
-  font-weight: 700;
-  padding: 5px 12px;
-}
-
-.exl-studio-btn.is-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #4338ca 0%, #4f46e5 100%);
-}
-
-.exl-studio-btn.is-danger:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.24);
-  border-color: rgba(248, 113, 113, 0.55);
-  color: #fecaca;
-}
-
-.exl-studio-sep {
-  width: 1px;
-  height: 22px;
-  background: rgba(255, 255, 255, 0.14);
-  margin: 0 2px;
-  flex-shrink: 0;
-}
-
-.exl-studio-swatches {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 3px;
-}
-
-.exl-studio-swatch {
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.28);
-  cursor: pointer;
-  padding: 0;
-  transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
-}
-
-.exl-studio-swatch:hover {
-  transform: scale(1.16);
-}
-
-.exl-studio-swatch.is-selected {
-  border-color: #ffffff;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.75);
-  transform: scale(1.12);
-}
-
-.exl-studio-color-input {
-  width: 26px;
-  height: 26px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 7px;
-  padding: 1px;
-  cursor: pointer;
-  background: #0f172a;
-}
-
-.exl-studio-select {
-  padding: 4px 7px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 7px;
-  font-size: 11.5px;
-  font-weight: 600;
-  background: #0f172a;
-  color: #f8fafc;
-  cursor: pointer;
-  outline: none;
-}
-
-.exl-studio-subbar {
-  display: none;
-  flex-direction: column;
-  gap: 7px;
-  background: rgba(15, 21, 37, 0.96);
-  color: #f8fafc;
-  padding: 8px 13px;
-  border-radius: 11px;
-  margin-top: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  font-size: 12px;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.44);
-  max-width: 96vw;
-  box-sizing: border-box;
-}
-
-.exl-studio-subrow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.exl-studio-kicker {
-  font-size: 10.5px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #94a3b8;
-  white-space: nowrap;
-}
-
-.exl-studio-readout {
-  margin-left: auto;
-  color: #fde68a;
-  font-weight: 700;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  background: rgba(251, 191, 36, 0.1);
-  border: 1px solid rgba(251, 191, 36, 0.28);
-  padding: 3px 9px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
-.exl-studio-ctrl-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  padding: 3px 8px;
-}
-
-.exl-studio-ctrl-label {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #94a3b8;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-
-.exl-studio-step-btn {
-  appearance: none;
-  width: 21px;
-  height: 21px;
-  border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.07);
-  color: #f8fafc;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-}
-
-.exl-studio-step-btn:hover {
-  background: rgba(99, 102, 241, 0.3);
-  border-color: rgba(129, 140, 248, 0.55);
-}
-
-.exl-studio-range {
-  width: 82px;
-  accent-color: #6366f1;
-  cursor: pointer;
-}
-
-.exl-studio-ctrl-val {
-  min-width: 42px;
-  text-align: right;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #f8fafc;
-  font-variant-numeric: tabular-nums;
-}
-
-.exl-studio-hint {
-  font-size: 11px;
-  color: #94a3b8;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  line-height: 1.35;
-}
-
-.exl-studio-kbd {
-  display: inline-block;
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #e2e8f0;
-  font-size: 10.5px;
-  font-weight: 700;
-}
-
-#exl-studio-shortcuts {
-  margin-top: 6px;
-  padding: 5px 12px;
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.88);
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  color: #cbd5e1;
-  font-size: 11.5px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  max-width: 96vw;
-  box-sizing: border-box;
-}
-
-#exl-studio-canvas-wrap {
-  position: relative;
-  background: #0b0f1b;
-  padding: 10px;
-  border-radius: 11px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6);
-  max-width: 94vw;
-  max-height: calc(100vh - 205px);
-  overflow: auto;
-  margin-top: 9px;
-  box-sizing: border-box;
-}
+/* Screenshot Editing Studio CSS moved to dedicated extension page stylesheet: screenshot-studio.css */
 
 /* Phase 1/2 Changed Passage Indicator */
 .exl-hl-highlight.exl-hl-changed {
@@ -2538,8 +2094,7 @@ body.pena-hl-picker-active .exl-hl-highlight:hover {
 .exl-hl-dismissal-modal button:focus-visible,
 .exl-hl-layer-dropdown button:focus-visible,
 .exl-hl-layer-dropdown input:focus-visible,
-.exl-hl-note button:focus-visible,
-#exl-annotation-modal button:focus-visible {
+.exl-hl-note button:focus-visible {
   outline: 2px solid #818cf8 !important;
   outline-offset: 2px !important;
 }

@@ -312,15 +312,24 @@
       // Skip if user already manually forced a page theme on this domain
       if (!force && themeEngine.hasManualOverride(hostname)) return false;
 
-      // On hybrid pages (e.g., dark Gmail shell + solid white email pane), sample the
-      // actual mounted highlight container before falling back to page-wide polarity.
-      const mountedHighlight = document.querySelector('.exl-hl-highlight[data-intent="highlight"]');
-      const currentPolarity = themeEngine.detectPagePolarity(mountedHighlight?.parentElement || null);
+      // On hybrid pages (e.g., dark Gmail shell + solid white email pane + dark code blocks),
+      // sample ALL mounted highlight containers. If any mounted highlight already matches the
+      // site's recorded polarity (or spans both polarities), there is no site-wide mismatch.
+      const mountedHighlights = Array.from(document.querySelectorAll('.exl-hl-highlight[data-intent="highlight"]'));
+      const mountedPolarities = new Set();
+      for (let i = 0; i < mountedHighlights.length && i < 24; i++) {
+        const pol = themeEngine.detectPagePolarity(mountedHighlights[i].parentElement || null);
+        if (pol) mountedPolarities.add(pol);
+      }
+      const currentPolarity = mountedPolarities.size === 1
+        ? Array.from(mountedPolarities)[0]
+        : themeEngine.detectPagePolarity(mountedHighlights[0]?.parentElement || null);
       const allHistory = await this._getHistory();
       const siteHist = simulatedHistory || allHistory[hostname];
 
       if (!siteHist || !siteHist.lastPagePolarity) return false;
       if (!force && siteHist.promptDismissedForPolarity === currentPolarity) return false;
+      if (!force && mountedPolarities.has(siteHist.lastPagePolarity)) return false;
       if (siteHist.lastPagePolarity === currentPolarity) return false;
 
       // If highlighter is attached and has highlights, verify it isn't censor-only

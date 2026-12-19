@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pena Screenshot Editing Studio</title>
+  <link rel="stylesheet" href="screenshot-studio.css" />
+</head>
+<body data-pena-surface="screenshot-studio">
+  <div id="pena-studio-loading" class="pena-studio-status" role="status" aria-live="polite">
+    <img src="icons/icon-48.png" alt="Pena" width="28" height="28" />
+    <span>Loading Screenshot Studio…</span>
+  </div>
+  <div id="pena-studio-error" class="pena-studio-status is-error hidden" role="alert"></div>
+
+  <script src="lib/fabric.min.js"></script>
+  <script src="shared/v2-constants.js"></script>
+  <script src="modules/logger.js"></script>
+  <script src="modules/localDb.js"></script>
+  <script src="modules/screenshotStudio.js"></script>
+</body>
+</html>

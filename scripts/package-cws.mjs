@@ -21,6 +21,7 @@ const EXCLUDED_DIRS = new Set([
   'docs',
   'dist',
   'store-assets',
+  'promo-assets',
   '.vscode',
   '.idea'
 ]);
@@ -42,7 +43,7 @@ const EXCLUDED_FILES = new Set([
   '.env'
 ]);
 
-const EXCLUDED_EXTENSIONS = new Set(['.map', '.zip', '.crx', '.pem', '.md', '.sh', '.ps1']);
+const EXCLUDED_EXTENSIONS = new Set(['.map', '.zip', '.crx', '.pem', '.md', '.sh', '.ps1', '.mp4', '.webm']);
 
 const THIRD_PARTY_MINIFIED = new Set([
   'lib/DOMPurify.min.js',
@@ -268,6 +269,27 @@ function main() {
     }
   }
   if (refsOk) pass(`All ${referencedFiles.length} manifest-referenced script/HTML/CSS paths exist`);
+
+  // 3B. Verify per-tab content-script payload budget (< 1150 KB, down ~500 KB from 1591 KB) & zero heavy/legacy eager scripts
+  const csFiles = (manifest.content_scripts || []).flatMap((cs) => [...(cs.js || []), ...(cs.css || [])]);
+  const csBytes = csFiles.reduce((sum, rel) => {
+    const p = path.join(ROOT_DIR, rel);
+    return sum + (fs.existsSync(p) ? fs.statSync(p).size : 0);
+  }, 0);
+  const forbiddenEager = [
+    'lib/fabric.min.js',
+    'modules/dataMigration.js',
+    'modules/storageQuotaManager.js',
+    'modules/highlightsSidepanel.js',
+    'modules/passageDiff.js'
+  ].filter((rel) => csFiles.includes(rel));
+  if (forbiddenEager.length > 0) {
+    fail(`Heavy/legacy scripts eagerly injected in content_scripts: ${forbiddenEager.join(', ')}`);
+  } else if (csBytes >= 1150 * 1024) {
+    fail(`Per-tab content_scripts payload exceeds 1150 KB budget: ${(csBytes / 1024).toFixed(1)} KB`);
+  } else {
+    pass(`Per-tab content_scripts payload within zero-footprint budget (${(csBytes / 1024).toFixed(1)} KB < 1150 KB, ${csFiles.length} files)`);
+  }
 
   // 4. Verify CHROMEWEBSTORE.md documents every permission + host_permission
   const cwsDocPath = path.join(ROOT_DIR, 'CHROMEWEBSTORE.md');

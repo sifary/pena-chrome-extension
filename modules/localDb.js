@@ -9,7 +9,7 @@ const LocalDb = (function() {
   'use strict';
 
   const DB_NAME = 'ExLibrisLocalDB';
-  const DB_VERSION = 3;
+  const DB_VERSION = 4;
 
   const STORES = {
     highlights: {
@@ -61,6 +61,12 @@ const LocalDb = (function() {
         { name: 'by_domain', keyPath: 'domain', options: { unique: false } },
         { name: 'by_hash', keyPath: 'contentHash', options: { unique: false } },
         { name: 'by_capturedAt', keyPath: 'capturedAt', options: { unique: false } }
+      ]
+    },
+    screenshot_drafts: {
+      keyPath: 'id',
+      indexes: [
+        { name: 'by_timestamp', keyPath: 'timestamp', options: { unique: false } }
       ]
     }
   };
@@ -240,7 +246,7 @@ const LocalDb = (function() {
     return targets.length;
   }
 
-  async function exportEntities(storeNames = Object.keys(STORES).filter((n) => n !== 'recordings')) {
+  async function exportEntities(storeNames = Object.keys(STORES).filter((n) => n !== 'recordings' && n !== 'screenshot_drafts')) {
     const payload = {};
     for (const name of storeNames) {
       if (!STORES[name]) continue;
@@ -313,6 +319,10 @@ const LocalDb = (function() {
     getAllPageVersions: () => getAll('page_versions'),
     deletePageVersion: (versionId) => deleteById('page_versions', versionId),
     deletePageVersionsByDomain,
+
+    saveScreenshotDraft: (record) => put('screenshot_drafts', record),
+    getScreenshotDraft: (id) => get('screenshot_drafts', id),
+    deleteScreenshotDraft: (id) => deleteById('screenshot_drafts', id),
 
     getStorageMetrics,
     clearStore,

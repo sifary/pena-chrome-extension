@@ -1267,8 +1267,16 @@ const BookmarkManager = (function() {
     console.log('[BookmarkManager] Cleaned up');
   }
 
+  async function ensureInitialized() {
+    if (!isInitialized) {
+      await init();
+    }
+    return true;
+  }
+
   return {
     init,
+    ensureInitialized,
     reload: loadData,
     ensureDefaultCollection,
     findBookmarksByUrl,

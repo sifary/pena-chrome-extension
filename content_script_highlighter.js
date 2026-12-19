@@ -168,18 +168,8 @@
           return; // Early return (best practice)
         }
 
-        // Run data migration before initializing modules (best practice: migrate before use)
-        if (typeof DataMigration !== 'undefined') {
-          try {
-            await DataMigration.migrateAll();
-          } catch (error) {
-            // Log error but don't block initialization (best practice: graceful degradation)
-            console.error('[HighlighterController] Migration error (non-fatal):', error);
-          }
-        }
-
         // Initialize modules (sequential - best practice for dependencies)
-        // LayerManager must be initialized first as other modules depend on it
+        // LayerManager must be initialized first as other modules depend on it (lazy virtual default; 0 idle storage writes)
         if (typeof LayerManager !== 'undefined') {
           await LayerManager.init();
         }
@@ -187,11 +177,17 @@
         this.isHighlighterDisabledOnSite = await this.isHighlighterDisabledForSite();
         if (!this.isHighlighterDisabledOnSite) {
           await Highlighter.init();
+          await StickyNotes.init();
         } else {
-          console.log('[HighlighterController] Highlighter disabled for this site:', window.location.hostname);
+          // On disabled sites, avoid eager sticky-note initialization unless notes already exist for this URL
+          if (typeof StickyNotes !== 'undefined' && typeof StickyNotes.hasSavedNotesForCurrentUrl === 'function') {
+            const hasNotes = await StickyNotes.hasSavedNotesForCurrentUrl();
+            if (hasNotes) {
+              await StickyNotes.init();
+            }
+          }
         }
-        await StickyNotes.init();
-        await BookmarkManager.init();
+        // BookmarkManager is initialized lazily on demand (showBookmarkDialog / openPanel) to avoid eager storage loads on every tab
 
         // Initialize universal Unicode text formatting & keyboard shortcuts
         if (typeof ContextMenuHandler !== 'undefined') {
@@ -1716,11 +1712,7 @@
           onSelect: () => {
             try {
               chrome.runtime.sendMessage({ type: 'OPEN_SIDEPANEL', tab: 'highlights' });
-            } catch (err) {
-              if (typeof HighlightsSidepanel !== 'undefined' && HighlightsSidepanel.openPanel) {
-                HighlightsSidepanel.openPanel();
-              }
-            }
+            } catch (_) {}
           }
         },
         {
@@ -2297,11 +2289,7 @@
           action: () => {
             try {
               chrome.runtime.sendMessage({ type: 'OPEN_SIDEPANEL', tab: 'highlights' });
-            } catch (err) {
-              if (typeof HighlightsSidepanel !== 'undefined' && HighlightsSidepanel.openPanel) {
-                HighlightsSidepanel.openPanel();
-              }
-            }
+            } catch (_) {}
           }
         },
         {
@@ -2530,9 +2518,14 @@
       collectionsBtn.className = 'exl-hl-btn';
       collectionsBtn.innerHTML = '📚 Collections';
       collectionsBtn.title = 'Open collections';
-      collectionsBtn.addEventListener('click', () => {
-        if (typeof BookmarkManager !== 'undefined' && BookmarkManager.openPanel) {
-          BookmarkManager.openPanel();
+      collectionsBtn.addEventListener('click', async () => {
+        if (typeof BookmarkManager !== 'undefined') {
+          if (typeof BookmarkManager.ensureInitialized === 'function') {
+            await BookmarkManager.ensureInitialized();
+          }
+          if (BookmarkManager.openPanel) {
+            BookmarkManager.openPanel();
+          }
         }
       });
 
@@ -3223,6 +3216,9 @@
      */
     async showBookmarkDialog() {
       if (typeof BookmarkManager === 'undefined') return;
+      if (typeof BookmarkManager.ensureInitialized === 'function') {
+        await BookmarkManager.ensureInitialized().catch(() => {});
+      }
       if (typeof BookmarkManager.reload === 'function') {
         await BookmarkManager.reload().catch(() => {});
       }
@@ -3852,7 +3848,13 @@
             if (request.action === 'editSavedScreenshot') {
               if (typeof ScreenshotManager !== 'undefined' && typeof ScreenshotManager.openSavedScreenshotForEdit === 'function') {
                 const ok = ScreenshotManager.openSavedScreenshotForEdit(request.item);
-                sendResponse({ success: ok });
+                sendResponse({ success: Boolean(ok) });
+              } else if (request.item?.key) {
+                chrome.runtime.sendMessage({
+                  type: 'OPEN_SCREENSHOT_STUDIO',
+                  editKey: request.item.key
+                }).catch(() => {});
+                sendResponse({ success: true });
               } else {
                 sendResponse({ success: false, error: 'ScreenshotManager unavailable' });
               }
@@ -3950,6 +3952,50 @@
                 .catch(() => sendResponse({ success: false }));
               return true;
             }
+            if (request.action === 'urlChanged') {
+              const nextUrl = request.url || window.location.href;
+              if (nextUrl && nextUrl !== this.currentUrl) {
+                this.handleUrlChange(nextUrl);
+              }
+              sendResponse({ success: true });
+              return true;
+            }
+            if (request.action === 'getPerformanceTelemetry') {
+              sendResponse({
+                success: true,
+                currentUrl: this.currentUrl,
+                hasUrlCheckInterval: Boolean(this.urlCheckInterval),
+                highlighter: typeof Highlighter !== 'undefined' && Highlighter.getPerfStats ? Highlighter.getPerfStats() : null,
+                stickyNotes: typeof StickyNotes !== 'undefined' && StickyNotes.getPerfStats ? StickyNotes.getPerfStats() : null,
+                layerPersisted: typeof LayerManager !== 'undefined' && LayerManager.isPersisted ? LayerManager.isPersisted() : null,
+                themeBaseStyleMounted: Boolean(document.getElementById('tm-base-engine-css')),
+                themeTier: window.PageThemeEngine?.instance?.activeTier || 'none'
+              });
+              return true;
+            }
+            if (request.action === 'clearPageHighlights') {
+              if (typeof Highlighter !== 'undefined' && typeof Highlighter.clearCurrentPageHighlights === 'function') {
+                Highlighter.clearCurrentPageHighlights().then(() => sendResponse({ success: true })).catch(() => sendResponse({ success: false }));
+              } else {
+                sendResponse({ success: false });
+              }
+              return true;
+            }
+            if (request.action === 'testSyncFullscreenVideoFilter') {
+              const te = window.PageThemeEngine?.instance;
+              if (te && typeof te._syncFullscreenVideoFilter === 'function') {
+                const targetEl = request.selector ? document.querySelector(request.selector) : null;
+                te._syncFullscreenVideoFilter(request.mode || 'dark', targetEl);
+                sendResponse({
+                  success: true,
+                  filter: document.documentElement.getAttribute('data-tm-filter'),
+                  suspended: document.documentElement.getAttribute('data-tm-filter-suspended')
+                });
+              } else {
+                sendResponse({ success: false });
+              }
+              return true;
+            }
             if (request.action === 'toggleBanner') {
               const url = request.url || window.location.href;
               const show = request.show !== false; // Default to true
@@ -3979,39 +4025,37 @@
     },
 
     /**
-     * Setup URL change detection for SPA navigation
-     * Uses NavigationObserver if available, otherwise falls back to polling
+     * Setup event-driven URL change detection for SPA navigation (zero setInterval polling).
+     * Relies on background.js chrome.tabs.onUpdated (changeInfo.url) relay + native popstate/hashchange.
      */
     setupUrlChangeDetection() {
-      // Try to use NavigationObserver if available
       if (typeof NavigationObserver !== 'undefined' && NavigationObserver.registerCallback) {
-        NavigationObserver.registerCallback((context) => {
+        NavigationObserver.registerCallback(() => {
           this.handleUrlChange(window.location.href);
         });
-        console.log('[HighlighterController] Using NavigationObserver for URL change detection');
         return;
       }
 
-      // Fallback: Poll for URL changes (for SPAs that don't trigger NavigationObserver)
-      // Check every 500ms for URL changes
-      this.urlCheckInterval = setInterval(() => {
+      const checkUrl = () => {
         const newUrl = window.location.href;
-        if (newUrl !== this.currentUrl) {
+        if (newUrl && newUrl !== this.currentUrl) {
           this.handleUrlChange(newUrl);
         }
-      }, 500);
+      };
 
-      // Also listen to popstate for back/forward navigation
-      window.addEventListener('popstate', () => {
-        setTimeout(() => {
-          const newUrl = window.location.href;
-          if (newUrl !== this.currentUrl) {
-            this.handleUrlChange(newUrl);
-          }
-        }, 100);
-      });
+      if (!this._popstateHandler) {
+        this._popstateHandler = () => {
+          setTimeout(checkUrl, 50);
+        };
+        window.addEventListener('popstate', this._popstateHandler);
+      }
 
-      console.log('[HighlighterController] Using polling for URL change detection');
+      if (!this._hashchangeHandler) {
+        this._hashchangeHandler = () => {
+          checkUrl();
+        };
+        window.addEventListener('hashchange', this._hashchangeHandler);
+      }
     },
 
     /**
@@ -4105,10 +4149,14 @@
           strayRadialOverlay.remove();
         }
 
-        // Clear URL check interval if it exists
-        if (this.urlCheckInterval) {
-          clearInterval(this.urlCheckInterval);
-          this.urlCheckInterval = null;
+        // Remove event-driven URL listeners
+        if (this._popstateHandler) {
+          window.removeEventListener('popstate', this._popstateHandler);
+          this._popstateHandler = null;
+        }
+        if (this._hashchangeHandler) {
+          window.removeEventListener('hashchange', this._hashchangeHandler);
+          this._hashchangeHandler = null;
         }
 
         // Clear undo notification timer

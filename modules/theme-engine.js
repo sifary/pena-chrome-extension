@@ -383,8 +383,14 @@
       this._scanTimer = null;
       this._uidCounter = 0;
       this._initialized = false;
+      this._classifiedMedia = new WeakSet();
+      this._mediaBatchGen = 0;
+      this._sampleCanvas = null;
+      this._sampleCtx = null;
+      this._fullscreenHandler = null;
+      this._suspendedFilterMode = null;
 
-      this._injectStaticHelperCSS();
+      // Lazy: do NOT inject <style id="tm-base-engine-css"> in default Auto mode
       this._init();
     }
 
@@ -824,7 +830,27 @@
 
     _clearAppliedTheme() {
       const root = document.documentElement;
+      const wasActive =
+        this.activeTier !== 'none' ||
+        root.hasAttribute('data-tm-theme') ||
+        root.hasAttribute('data-tm-filter') ||
+        root.hasAttribute('data-tm-filter-suspended') ||
+        root.hasAttribute('data-tm-tier') ||
+        root.hasAttribute('data-tm-tune') ||
+        Boolean(this._observer) ||
+        Boolean(this._dynamicStyleEl) ||
+        Boolean(this._fullscreenHandler);
+
+      this._mediaBatchGen += 1;
+      clearTimeout(this._scanTimer);
+      this._scanTimer = null;
+
+      if (!wasActive) {
+        return;
+      }
+
       root.removeAttribute('data-tm-filter');
+      root.removeAttribute('data-tm-filter-suspended');
       root.removeAttribute('data-tm-theme');
       root.removeAttribute('data-tm-tier');
       root.removeAttribute('data-tm-tune');
@@ -832,6 +858,12 @@
       root.style.removeProperty('--tm-contrast');
       root.style.removeProperty('--tm-warmth');
       root.style.removeProperty('color-scheme');
+
+      if (this._fullscreenHandler) {
+        document.removeEventListener('fullscreenchange', this._fullscreenHandler);
+        this._fullscreenHandler = null;
+      }
+      this._suspendedFilterMode = null;
 
       if (this._metaColorScheme && this._metaColorScheme.parentNode) {
         this._metaColorScheme.parentNode.removeChild(this._metaColorScheme);
@@ -855,12 +887,12 @@
       // Clear media markers
       document.querySelectorAll('[data-tm-media]').forEach(el => el.removeAttribute('data-tm-media'));
       document.querySelectorAll('[data-tm-id]').forEach(el => el.removeAttribute('data-tm-id'));
+      this._classifiedMedia = new WeakSet();
 
       if (this._observer) {
         this._observer.disconnect();
         this._observer = null;
       }
-      clearTimeout(this._scanTimer);
       this.activeTier = 'none';
     }
 
@@ -874,6 +906,9 @@
         this._emitPolarity(naturalPolarity, 'auto', 'none');
         return;
       }
+
+      // Lazily inject static helper CSS only when Dark or Light theme is actually enabled
+      this._injectStaticHelperCSS();
 
       const targetMode = cfg.mode;
       const root = document.documentElement;
@@ -919,8 +954,9 @@
       }
 
       root.setAttribute('data-tm-tier', this.activeTier);
-      if (cfg.fixMedia !== false) {
-        this._classifyAndAdaptMedia(targetMode);
+      // Skip redundant media classification & mutation watching on Tier-1 native sites
+      if (cfg.fixMedia !== false && (this.activeTier === 'tier2-oklch' || this.activeTier === 'tier3-filter')) {
+        this._classifyAndAdaptMedia(targetMode, [document.body]);
         this._watchDynamicMutations(targetMode);
       }
       this._emitPolarity(targetMode, targetMode, this.activeTier);
@@ -1154,75 +1190,139 @@
     _applyTier3Filter(targetMode) {
       this.activeTier = 'tier3-filter';
       document.documentElement.setAttribute('data-tm-filter', targetMode);
+      this._attachFullscreenVideoGuard(targetMode);
+      this._syncFullscreenVideoFilter(targetMode);
     }
 
-    // ---------- MEDIA, LOGO & SVG CLASSIFIER ----------
-    _classifyAndAdaptMedia(targetMode) {
-      if (!document.body) return;
+    _syncFullscreenVideoFilter(targetMode = null, overrideFsEl = undefined) {
+      if (this.activeTier !== 'tier3-filter') return;
+      const mode = targetMode || this._suspendedFilterMode || this.activeConfig?.mode || 'dark';
+      const root = document.documentElement;
+      const fsEl = overrideFsEl !== undefined
+        ? overrideFsEl
+        : (document.fullscreenElement || document.webkitFullscreenElement || null);
+      const isMediaFullscreen = Boolean(
+        fsEl && (
+          fsEl.tagName === 'VIDEO' ||
+          fsEl.tagName === 'IFRAME' ||
+          Boolean(fsEl.querySelector?.('video'))
+        )
+      );
 
-      // A. Inline SVGs (flip monochrome ink, preserve multi-color illustrations)
-      document.querySelectorAll('svg').forEach(svg => {
-        if (svg.closest('[data-hl-extension-host], [data-tm-prompt-host]')) return;
-        const colors = new Set();
-        let hasHighChroma = false;
+      if (isMediaFullscreen) {
+        if (root.hasAttribute('data-tm-filter')) {
+          this._suspendedFilterMode = root.getAttribute('data-tm-filter') || mode;
+          root.removeAttribute('data-tm-filter');
+          root.setAttribute('data-tm-filter-suspended', this._suspendedFilterMode);
+        }
+      } else if (root.hasAttribute('data-tm-filter-suspended')) {
+        const restoreMode = root.getAttribute('data-tm-filter-suspended') || this._suspendedFilterMode || mode;
+        root.removeAttribute('data-tm-filter-suspended');
+        root.setAttribute('data-tm-filter', restoreMode);
+        this._suspendedFilterMode = null;
+      }
+    }
 
-        const inspectColor = raw => {
-          const parsed = ColorMath.parse(raw);
-          if (!parsed || parsed.a === 0) return;
+    _attachFullscreenVideoGuard(targetMode) {
+      if (this._fullscreenHandler) {
+        document.removeEventListener('fullscreenchange', this._fullscreenHandler);
+      }
+      this._fullscreenHandler = () => {
+        this._syncFullscreenVideoFilter(targetMode);
+      };
+      document.addEventListener('fullscreenchange', this._fullscreenHandler);
+    }
+
+    // ---------- MEDIA, LOGO & SVG CLASSIFIER (INCREMENTAL, WEAKSET-CACHED, TIME-SLICED) ----------
+    _classifySingleSvg(svg, targetMode) {
+      if (!svg || !svg.isConnected || this._classifiedMedia.has(svg)) return;
+      this._classifiedMedia.add(svg);
+      if (svg.closest('[data-hl-extension-host], [data-tm-prompt-host], #pena-highlighter-overlay-host, #pena-floating-corner-host')) return;
+
+      const colors = new Set();
+      let hasHighChroma = false;
+      let hasExplicitPaint = false;
+      let usesCurrentColor = false;
+
+      const inspectPaintAttr = raw => {
+        if (!raw) return;
+        const val = String(raw).trim();
+        if (!val || val === 'none' || val === 'transparent' || val.startsWith('url(')) return;
+        if (val.toLowerCase() === 'currentcolor') {
+          usesCurrentColor = true;
+          return;
+        }
+        const parsed = ColorMath.parse(val);
+        if (!parsed || parsed.a === 0) return;
+        hasExplicitPaint = true;
+        const { C, L } = ColorMath.rgbToOklch(parsed);
+        if (C > 0.06) hasHighChroma = true;
+        colors.add(L < 0.45 ? 'dark' : 'light');
+      };
+
+      inspectPaintAttr(svg.getAttribute('fill'));
+      inspectPaintAttr(svg.getAttribute('stroke'));
+      const paintNodes = svg.querySelectorAll('[fill], [stroke]');
+      const paintCap = Math.min(paintNodes.length, 40);
+      for (let i = 0; i < paintCap; i++) {
+        const el = paintNodes[i];
+        inspectPaintAttr(el.getAttribute('fill'));
+        inspectPaintAttr(el.getAttribute('stroke'));
+        if (hasHighChroma) break;
+      }
+
+      if (!hasHighChroma && (usesCurrentColor || !hasExplicitPaint)) {
+        const cs = getComputedStyle(svg);
+        const parsed = ColorMath.parse(cs.color);
+        if (parsed && parsed.a > 0) {
           const { C, L } = ColorMath.rgbToOklch(parsed);
           if (C > 0.06) hasHighChroma = true;
           colors.add(L < 0.45 ? 'dark' : 'light');
-        };
-
-        const cs = getComputedStyle(svg);
-        inspectColor(cs.color);
-        svg.querySelectorAll('[fill], [stroke]').forEach(el => {
-          const f = el.getAttribute('fill');
-          const s = el.getAttribute('stroke');
-          if (f && f !== 'none' && !f.startsWith('url(')) inspectColor(f);
-          if (s && s !== 'none' && !s.startsWith('url(')) inspectColor(s);
-        });
-
-        if (hasHighChroma) return; // Multi-color illustration: leave untouched
-        if (targetMode === 'dark' && colors.has('dark') && !colors.has('light')) {
-          svg.setAttribute('data-tm-media', 'svg-to-light-ink');
-        } else if (targetMode === 'light' && colors.has('light') && !colors.has('dark')) {
-          svg.setAttribute('data-tm-media', 'svg-to-dark-ink');
         }
-      });
+      }
 
-      // B. Raster & SVG <img> classification
-      document.querySelectorAll('img').forEach(img => {
-        if (img.closest('[data-hl-extension-host], [data-tm-prompt-host]')) return;
-        const rect = img.getBoundingClientRect();
-        const w = rect.width || img.naturalWidth || 0;
-        const h = rect.height || img.naturalHeight || 0;
-        if (w < 8 || h < 8) return;
+      if (hasHighChroma) return; // Multi-color illustration: leave untouched
+      if (targetMode === 'dark' && colors.has('dark') && !colors.has('light')) {
+        svg.setAttribute('data-tm-media', 'svg-to-light-ink');
+      } else if (targetMode === 'light' && colors.has('light') && !colors.has('dark')) {
+        svg.setAttribute('data-tm-media', 'svg-to-dark-ink');
+      }
+    }
 
-        const metaStr = `${img.src || ''} ${img.alt || ''} ${img.className || ''} ${img.id || ''}`;
-        const inChromeRegion = !!img.closest('header, nav, footer, .navbar, .logo, [class*="brand"]');
-        const isLogoLike = /logo|brand|wordmark|badge|icon/i.test(metaStr) || (inChromeRegion && w <= 280 && h <= 110);
+    _classifySingleImg(img, targetMode) {
+      if (!img || !img.isConnected || this._classifiedMedia.has(img)) return;
+      this._classifiedMedia.add(img);
+      if (img.closest('[data-hl-extension-host], [data-tm-prompt-host], #pena-highlighter-overlay-host, #pena-floating-corner-host')) return;
 
-        if (isLogoLike) {
-          // Inspect same-origin pixel stats if possible to distinguish ultra-dark vs ultra-light logos
-          const stats = this._sampleImageStats(img);
-          if (targetMode === 'dark') {
-            if (stats && stats.avgLum < 0.25 && stats.hasAlpha) {
-              img.setAttribute('data-tm-media', 'logo-pill-on-dark');
-            } else {
-              img.setAttribute('data-tm-media', 'logo-dark-on-dark');
-            }
+      const rect = img.getBoundingClientRect();
+      const w = rect.width || img.naturalWidth || 0;
+      const h = rect.height || img.naturalHeight || 0;
+      if (w < 8 || h < 8) return;
+
+      const metaStr = `${img.src || ''} ${img.alt || ''} ${img.className || ''} ${img.id || ''}`;
+      const inChromeRegion = !!img.closest('header, nav, footer, .navbar, .logo, [class*="brand"]');
+      const isLogoLike = /logo|brand|wordmark|badge|icon/i.test(metaStr) || (inChromeRegion && w <= 280 && h <= 110);
+
+      if (isLogoLike) {
+        const stats = (w <= 280 && h <= 280) ? this._sampleImageStats(img) : null;
+        if (targetMode === 'dark') {
+          if (stats && stats.avgLum < 0.25 && stats.hasAlpha) {
+            img.setAttribute('data-tm-media', 'logo-pill-on-dark');
           } else {
-            if (stats && stats.avgLum > 0.78 && stats.hasAlpha) {
-              img.setAttribute('data-tm-media', 'logo-pill-on-light');
-            } else {
-              img.setAttribute('data-tm-media', 'logo-light-on-light');
-            }
+            img.setAttribute('data-tm-media', 'logo-dark-on-dark');
           }
-          return;
+        } else {
+          if (stats && stats.avgLum > 0.78 && stats.hasAlpha) {
+            img.setAttribute('data-tm-media', 'logo-pill-on-light');
+          } else {
+            img.setAttribute('data-tm-media', 'logo-light-on-light');
+          }
         }
+        return;
+      }
 
-        // Check for white-box / black-box diagrams or charts (same-origin canvas sample)
+      // Check for white-box / black-box diagrams only on compact same-origin images (skip huge photos / cross-origin CDNs)
+      if (w <= 560 && h <= 420) {
         const stats = this._sampleImageStats(img);
         if (stats) {
           if (targetMode === 'dark' && !stats.hasAlpha && stats.cornerWhiteRatio >= 0.85) {
@@ -1234,32 +1334,110 @@
             return;
           }
         }
+      }
 
-        // Large photos/banners -> anti-glare night dimming (dark mode only)
-        if (targetMode === 'dark' && (w >= 180 || h >= 140)) {
-          img.setAttribute('data-tm-media', 'photo-dim');
-        }
-      });
+      // Large photos/banners -> anti-glare night dimming (dark mode only)
+      if (targetMode === 'dark' && (w >= 180 || h >= 140)) {
+        img.setAttribute('data-tm-media', 'photo-dim');
+      }
+    }
 
-      // C. Compact CSS background-image sprite icons
-      document.querySelectorAll('button, a, span, i').forEach(el => {
-        if (el.closest('[data-hl-extension-host], [data-tm-prompt-host]')) return;
-        const rect = el.getBoundingClientRect();
-        if (rect.width === 0 || rect.width > 48 || rect.height > 48) return;
-        const bgImg = getComputedStyle(el).backgroundImage;
-        if (bgImg && bgImg.startsWith('url(')) {
-          el.setAttribute('data-tm-media', targetMode === 'dark' ? 'sprite-lift-dark' : 'sprite-lift-light');
+    async _classifyAndAdaptMedia(targetMode, roots = [document.body]) {
+      if (!document.body || !Array.isArray(roots) || roots.length === 0) return;
+
+      const MAX_CANDIDATES = 200;
+      const BATCH_SIZE = 20;
+      const FRAME_BUDGET_MS = 8;
+      const gen = this._mediaBatchGen;
+
+      const candidates = [];
+      const seen = new Set();
+      const pushNode = (node) => {
+        if (!node || !node.isConnected || seen.has(node) || this._classifiedMedia.has(node)) return;
+        seen.add(node);
+        candidates.push(node);
+      };
+
+      for (let rIdx = 0; rIdx < roots.length && candidates.length < MAX_CANDIDATES; rIdx++) {
+        const root = roots[rIdx];
+        if (!root || !root.isConnected || root.nodeType !== 1) continue;
+        if (root.matches?.('svg, img')) {
+          pushNode(root);
         }
-      });
+        const nodes = root.querySelectorAll?.('svg, img');
+        if (!nodes) continue;
+        for (let i = 0; i < nodes.length && candidates.length < MAX_CANDIDATES; i++) {
+          pushNode(nodes[i]);
+        }
+      }
+
+      if (candidates.length === 0) return;
+
+      // Batch DOM reads/writes across rAF + scheduler.yield() to keep main-thread tasks < 16ms
+      let cursor = 0;
+      while (cursor < candidates.length) {
+        if (gen !== this._mediaBatchGen) return;
+
+        await new Promise((resolve) => {
+          const runSlice = () => {
+            if (gen !== this._mediaBatchGen) {
+              resolve();
+              return;
+            }
+            const sliceStart = performance.now();
+            let count = 0;
+            while (cursor < candidates.length && count < BATCH_SIZE) {
+              const el = candidates[cursor++];
+              count++;
+              if (el.tagName === 'IMG') {
+                this._classifySingleImg(el, targetMode);
+              } else {
+                this._classifySingleSvg(el, targetMode);
+              }
+              if (performance.now() - sliceStart >= FRAME_BUDGET_MS) break;
+            }
+            resolve();
+          };
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(runSlice);
+          } else {
+            setTimeout(runSlice, 0);
+          }
+        });
+
+        if (cursor < candidates.length && gen === this._mediaBatchGen) {
+          if (typeof scheduler !== 'undefined' && typeof scheduler.yield === 'function') {
+            await scheduler.yield();
+          } else if (typeof requestIdleCallback === 'function') {
+            await new Promise((r) => requestIdleCallback(r, { timeout: 50 }));
+          }
+        }
+      }
     }
 
     _sampleImageStats(img) {
       if (!img.complete || img.naturalWidth === 0) return null;
+      // Skip cross-origin CDN thumbnails before touching canvas to avoid GPU upload + taint exception overhead
+      const rawSrc = img.currentSrc || img.src || '';
+      if (!rawSrc) return null;
+      if (!rawSrc.startsWith('data:') && !rawSrc.startsWith('blob:')) {
+        try {
+          const parsed = new URL(rawSrc, location.href);
+          if (parsed.origin !== location.origin) return null;
+        } catch (_) {
+          return null;
+        }
+      }
       try {
-        const canvas = document.createElement('canvas');
-        canvas.width = 16;
-        canvas.height = 16;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!this._sampleCanvas) {
+          this._sampleCanvas = document.createElement('canvas');
+          this._sampleCanvas.width = 16;
+          this._sampleCanvas.height = 16;
+          this._sampleCtx = this._sampleCanvas.getContext('2d', { willReadFrequently: true });
+        }
+        const ctx = this._sampleCtx;
+        if (!ctx) return null;
+        ctx.clearRect(0, 0, 16, 16);
         ctx.drawImage(img, 0, 0, 16, 16);
         const data = ctx.getImageData(0, 0, 16, 16).data;
 
@@ -1321,7 +1499,7 @@
         const el = node.nodeType === 1 ? node : node.parentElement;
         if (!el) return true;
         if (el.id && (el.id.startsWith('pena-') || el.id.startsWith('exl-'))) return true;
-        return Boolean(el.closest('[contenteditable], [role="textbox"], textarea, input, [data-hl-extension-host], [data-tm-prompt-host], #exl-hl-banner'));
+        return Boolean(el.closest('[contenteditable], [role="textbox"], textarea, input, video, canvas, [aria-live], [role="log"], [data-hl-extension-host], [data-tm-prompt-host], #exl-hl-banner'));
       };
 
       this._observer = new MutationObserver(mutations => {
@@ -1361,10 +1539,13 @@
               }
             }
           }
-          if (this.activeConfig.fixMedia !== false && roots.some((r) => r.isConnected && r.querySelector?.('img, svg'))) {
-            this._classifyAndAdaptMedia(targetMode);
+          if (this.activeConfig.fixMedia !== false) {
+            const mediaRoots = roots.filter((r) => r.isConnected && (r.matches?.('img, svg') || r.querySelector?.('img, svg')));
+            if (mediaRoots.length > 0) {
+              this._classifyAndAdaptMedia(targetMode, mediaRoots);
+            }
           }
-        }, 400);
+        }, 500);
       });
       this._observer.observe(document.body, { childList: true, subtree: true });
     }

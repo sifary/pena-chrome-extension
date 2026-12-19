@@ -194,6 +194,42 @@ function startStaticServer() {
     </main>
   </body>
 </html>`;
+    const perfFixtureHtml = `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Performance & Media Stress Fixture</title>
+    <style>
+      body { margin: 0; padding: 24px; background: #ffffff; color: #111827; font-family: system-ui, sans-serif; }
+      .chip { display: inline-block; padding: 2px 6px; margin: 2px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; }
+      #perf-video { width: 320px; height: 180px; background: #000000; display: block; margin: 12px 0; }
+      #perf-scroll-box { height: 220px; overflow-y: auto; border: 1px solid #94a3b8; padding: 12px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="perf-title">Media & Animation Stress Fixture</h1>
+      <p id="perf-para">Zero-footprint performance guarantees smooth video playback and responsive web applications.</p>
+      <video id="perf-video" muted playsinline></video>
+      <div id="perf-scroll-box">
+        <div style="height: 1200px;">Scrollable inner chat/feed container</div>
+      </div>
+      <div id="perf-span-grid"></div>
+      <div id="perf-dynamic-feed"></div>
+    </main>
+    <script>
+      const grid = document.getElementById('perf-span-grid');
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < 500; i++) {
+        const el = document.createElement(i % 3 === 0 ? 'button' : (i % 3 === 1 ? 'a' : 'span'));
+        el.className = 'chip';
+        el.textContent = 'item-' + i;
+        frag.appendChild(el);
+      }
+      grid.appendChild(frag);
+    </script>
+  </body>
+</html>`;
     let serveMutatedArticle = false;
     const server = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -207,6 +243,8 @@ function startStaticServer() {
         res.end(bankingLoginHtml);
       } else if (req.url && req.url.startsWith('/hybrid-gmail.html')) {
         res.end(hybridGmailHtml);
+      } else if (req.url && req.url.startsWith('/perf-fixture.html')) {
+        res.end(perfFixtureHtml);
       } else {
         res.end(html);
       }
@@ -329,6 +367,7 @@ async function main() {
       ...(executablePath ? { executablePath } : {}),
       args: [
         '--headless=new',
+        '--disable-gpu',
         `--disable-extensions-except=${ROOT_DIR}`,
         `--load-extension=${ROOT_DIR}`,
         '--no-sandbox'
@@ -682,8 +721,9 @@ async function main() {
 
       const spPage = await context.newPage();
       await spPage.goto(`chrome-extension://${extId}/sidepanel.html?tab=bookmarks`, { waitUntil: 'domcontentloaded' });
-      await spPage.waitForTimeout(500);
-      const bmCount = await spPage.locator('#bookmarks-list .note-item', { hasText: 'Pena Automated Bookmark' }).count();
+      const bmLoc = spPage.locator('#bookmarks-list .note-item', { hasText: 'Pena Automated Bookmark' });
+      await bmLoc.first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+      const bmCount = await bmLoc.count();
       assert.ok(bmCount >= 1, 'Bookmark not found in Sidepanel Bookmarks tab');
       await spPage.close();
       record('5. Bookmarks create & sidepanel visibility', true);
@@ -836,7 +876,8 @@ async function main() {
       record('6. Unicode Text Formatting (Bold, Input, Quill/LinkedIn, Case/Serif & Perf)', false, err.message);
     }
 
-    // 7. Screenshot Studio (capture overlay, annotation modal, save & Panel routing)
+    // 7. Screenshot Studio (capture overlay, dedicated extension-tab studio, save & Panel routing)
+    let studio7 = null;
     try {
       await page.bringToFront();
       await ensureBannerVisible(page, sw);
@@ -845,13 +886,19 @@ async function main() {
       await page.waitForSelector('#exl-screenshot-overlay', { state: 'visible', timeout: 5000 });
       const box = await page.locator('#capture-target').boundingBox();
       assert.ok(box, 'Missing #capture-target bounding box');
+      const studio7Promise = context.waitForEvent('page', {
+        predicate: (p) => p.url().includes('screenshot-studio.html'),
+        timeout: 15000
+      });
       await page.mouse.move(box.x + 10, box.y + 10);
       await page.mouse.down();
       await page.mouse.move(box.x + Math.min(200, box.width - 10), box.y + Math.min(60, box.height - 10), { steps: 5 });
       await page.mouse.up();
-      await page.waitForSelector('#exl-annotation-canvas', { state: 'visible', timeout: 8000 });
-      await page.locator('button', { hasText: '↗ Panel' }).click();
-      await page.waitForTimeout(800);
+      studio7 = await studio7Promise;
+      await studio7.waitForSelector('#exl-annotation-canvas', { state: 'visible', timeout: 10000 });
+      await studio7.waitForTimeout(250);
+      await studio7.locator('#exl-studio-toolbar button', { hasText: '↗ Panel' }).click();
+      await studio7.waitForFunction(() => Boolean(document.body.dataset.penaStudioSavedKey), { timeout: 6000 });
       const shotCheck = await sw.evaluate(async () => {
         const local = await chrome.storage.local.get(null);
         const sess = await chrome.storage.session.get(null);
@@ -867,9 +914,13 @@ async function main() {
         shotCheck.pendingTab === 'captured' || shotCheck.sidepanelOpen,
         `Expected penaPendingSidepanelTab="captured" or open SIDE_PANEL context, got pendingTab=${shotCheck.pendingTab}, sidepanelOpen=${shotCheck.sidepanelOpen}`
       );
+      await studio7.close().catch(() => {});
+      studio7 = null;
+      await page.bringToFront();
       record('7. Screenshot Studio capture overlay, annotation save & Panel routing', true);
     } catch (err) {
       record('7. Screenshot Studio capture overlay, annotation save & Panel routing', false, err.message);
+      if (studio7 && !studio7.isClosed()) await studio7.close().catch(() => {});
       await page.keyboard.press('Escape').catch(() => {});
     }
 
@@ -1269,7 +1320,11 @@ async function main() {
       });
       await page.waitForTimeout(150);
 
-      // Trigger full-page capture via startScreenshotCapture mode:'full'
+      // Trigger full-page capture via startScreenshotCapture mode:'full' -> opens dedicated screenshot-studio.html tab
+      const studio13Promise = context.waitForEvent('page', {
+        predicate: (p) => p.url().includes('screenshot-studio.html'),
+        timeout: 18000
+      });
       await sw.evaluate(async (targetUrl) => {
         const tabs = await chrome.tabs.query({});
         const t = tabs.find((x) => x.url === targetUrl);
@@ -1277,8 +1332,10 @@ async function main() {
         await chrome.tabs.sendMessage(t.id, { action: 'startScreenshotCapture', mode: 'full' });
       }, page.url());
 
-      await page.locator('#exl-annotation-canvas').waitFor({ state: 'visible', timeout: 15000 });
-      const canvasCheck = await page.locator('#exl-annotation-canvas').evaluate((c) => {
+      const studio13 = await studio13Promise;
+      await studio13.locator('#exl-annotation-canvas').waitFor({ state: 'visible', timeout: 15000 });
+      await studio13.waitForTimeout(300);
+      const canvasCheck = await studio13.locator('#exl-annotation-canvas').evaluate((c) => {
         const ctx = c.getContext('2d');
         const midY = Math.floor(c.height * 0.5);
         const px = ctx.getImageData(Math.floor(c.width * 0.5), midY, 1, 1).data;
@@ -1294,11 +1351,10 @@ async function main() {
       assert.equal(hdrVis, 'visible', `Expected #test-fixed-hdr visibility restored to visible, got ${hdrVis}`);
       assert.equal(chatVis, 'visible', `Expected #test-sticky-chatbox visibility restored to visible, got ${chatVis}`);
 
-      // Close annotation modal & clean up test elements
-      const closeBtn = page.locator('#exl-annotation-modal button', { hasText: /Close|Cancel|✕/i }).first();
-      if (await closeBtn.count()) await closeBtn.click();
+      // Close Screenshot Studio tab & clean up host test elements
+      await studio13.close().catch(() => {});
+      await page.bringToFront();
       await page.evaluate(() => {
-        document.getElementById('exl-annotation-modal')?.remove();
         document.getElementById('test-fixed-hdr')?.remove();
         document.getElementById('test-sticky-chatbox')?.remove();
         document.getElementById('test-tall-spacer')?.remove();
@@ -1347,8 +1403,8 @@ async function main() {
 
       // Click Play -> must mount inline <video> with blob: src (never blocked data: tab)
       await card.locator('button[data-act="play"]').click();
-      await spRec.waitForTimeout(250);
       const videoEl = card.locator('video.recording-inline-video');
+      await videoEl.waitFor({ state: 'visible', timeout: 4000 });
       assert.equal(await videoEl.count(), 1, 'Expected inline <video> player inside recording card');
       const videoSrc = await videoEl.getAttribute('src');
       assert.ok(videoSrc && videoSrc.startsWith('blob:'), `Expected blob: URL on inline video, got "${videoSrc}"`);
@@ -1424,9 +1480,9 @@ async function main() {
       await spSync.goto(`chrome-extension://${extId}/sidepanel.html`, { waitUntil: 'domcontentloaded' });
       await spSync.locator('#tab-highlights').click();
       await spSync.locator('#highlights-scope').selectOption('all');
-      await spSync.waitForTimeout(300);
 
       const hlCard = spSync.locator(`.hl-card[data-highlight-id="${hlId}"]`);
+      await hlCard.waitFor({ state: 'visible', timeout: 5000 });
       assert.equal(await hlCard.count(), 1, 'Expected highlight card in sidepanel');
       assert.equal(await hlCard.locator('.hl-swatch-dot').count(), 1, 'Expected swatch-btn dot to the left of highlight text');
       assert.ok((await hlCard.locator('.hl-note-box').innerText()).includes('Initial HL note'), 'Expected highlight note rendered in sidepanel');
@@ -1866,53 +1922,59 @@ async function main() {
       await longCard.locator('[data-act="delete"]').click();
       await sp17.close();
 
-      // 17D. Screenshot Annotation Studio: Header shortcuts, Ruler 1:1 Alignment & Alt/Ctrl/Shift+Scroll, Handsfree Shift+Scroll, Highlight Rect + Alt+Scroll
+      // 17D. Screenshot Annotation Studio (Extension Tab): Header shortcuts, Ruler 1:1 Alignment & Alt/Ctrl/Shift+Scroll, Handsfree Shift+Scroll, Highlight Rect + Alt+Scroll
       await page.bringToFront();
+      const studio17Promise = context.waitForEvent('page', {
+        predicate: (p) => p.url().includes('screenshot-studio.html'),
+        timeout: 12000
+      });
       await sw.evaluate(async (targetUrl) => {
         const tabs = await chrome.tabs.query({});
         const t = tabs.find((x) => x.url === targetUrl);
         if (!t) throw new Error('Test page tab not found');
         await chrome.tabs.sendMessage(t.id, { action: 'startScreenshotCapture', mode: 'visible' });
       }, page.url());
-      await page.waitForSelector('#exl-annotation-canvas', { state: 'visible', timeout: 10000 });
+      const studio17 = await studio17Promise;
+      await studio17.waitForSelector('#exl-annotation-canvas', { state: 'visible', timeout: 10000 });
+      await studio17.waitForTimeout(250);
 
       // Assert header shortcuts state all key combinations
-      const shortcutsText = await page.locator('#exl-studio-shortcuts').innerText();
+      const shortcutsText = await studio17.locator('#exl-studio-shortcuts').innerText();
       assert.ok(
         shortcutsText.includes('Alt+Scroll') && shortcutsText.includes('Ctrl+Scroll') && shortcutsText.includes('Shift+Scroll') && shortcutsText.includes('Rectangle'),
         `Expected all highlighter shortcuts in Studio header, got "${shortcutsText}"`
       );
 
       // Select Highlighter tool
-      await page.locator('#exl-annotation-modal button', { hasText: 'Highlight' }).first().click();
-      await page.waitForTimeout(150);
+      await studio17.locator('#exl-annotation-modal button', { hasText: 'Highlight' }).first().click();
+      await studio17.waitForTimeout(150);
 
       // Handsfree Shift+Scroll adjusts height
-      const hfBefore = await page.locator('#exl-hl-readout').innerText();
-      await page.locator('#exl-annotation-modal').evaluate((el) => {
+      const hfBefore = await studio17.locator('#exl-hl-readout').innerText();
+      await studio17.locator('#exl-annotation-modal').evaluate((el) => {
         el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, shiftKey: true, bubbles: true, cancelable: true }));
       });
-      const hfAfter = await page.locator('#exl-hl-readout').innerText();
+      const hfAfter = await studio17.locator('#exl-hl-readout').innerText();
       assert.notEqual(hfAfter, hfBefore, `Expected Handsfree Shift+Scroll to change height readout (${hfBefore} -> ${hfAfter})`);
 
       // Switch to Ruler: Alt+Scroll (angle), Ctrl+Scroll (width), Shift+Scroll (height) & 1:1 Ruler UI match
-      await page.locator('#exl-highlight-subbar [data-hl-mode="ruler"]').click();
-      await page.waitForTimeout(120);
-      await page.locator('#exl-annotation-modal').evaluate((el) => {
+      await studio17.locator('#exl-highlight-subbar [data-hl-mode="ruler"]').click();
+      await studio17.waitForTimeout(120);
+      await studio17.locator('#exl-annotation-modal').evaluate((el) => {
         el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, altKey: true, bubbles: true, cancelable: true }));
         el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }));
         el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, shiftKey: true, bubbles: true, cancelable: true }));
       });
-      const rulerReadout = await page.locator('#exl-hl-readout').innerText();
+      const rulerReadout = await studio17.locator('#exl-hl-readout').innerText();
       assert.ok(rulerReadout.includes('5°') && rulerReadout.includes('260px') && rulerReadout.includes('28px'), `Expected Ruler readout 5° / 260px / 28px, got "${rulerReadout}"`);
 
       // Click on canvas to stamp exact Ruler UI rectangle & verify guide dimensions match
-      const upperCanvasBox = await page.locator('.upper-canvas').boundingBox();
+      const upperCanvasBox = await studio17.locator('.upper-canvas').boundingBox();
       assert.ok(upperCanvasBox, 'Missing Fabric .upper-canvas bounding box');
-      await page.mouse.move(upperCanvasBox.x + 200, upperCanvasBox.y + 150);
-      await page.mouse.click(upperCanvasBox.x + 200, upperCanvasBox.y + 150);
-      await page.waitForTimeout(150);
-      const rulerGuideSize = await page.locator('#exl-ruler-guide').evaluate((el) => ({
+      await studio17.mouse.move(upperCanvasBox.x + 200, upperCanvasBox.y + 150);
+      await studio17.mouse.click(upperCanvasBox.x + 200, upperCanvasBox.y + 150);
+      await studio17.waitForTimeout(150);
+      const rulerGuideSize = await studio17.locator('#exl-ruler-guide').evaluate((el) => ({
         w: parseFloat(el.style.width),
         h: parseFloat(el.style.height),
         transform: el.style.transform
@@ -1920,21 +1982,25 @@ async function main() {
       assert.ok(rulerGuideSize.transform.includes('rotate(5deg)') && rulerGuideSize.w > 100 && rulerGuideSize.h > 10, `Unexpected #exl-ruler-guide geometry: ${JSON.stringify(rulerGuideSize)}`);
 
       // Switch to Highlight Rectangle: Alt+Scroll adjusts corner radius, drag draws rounded highlight rect
-      await page.locator('#exl-highlight-subbar [data-hl-mode="rect"]').click();
-      await page.waitForTimeout(100);
-      await page.locator('#exl-annotation-modal').evaluate((el) => {
+      await studio17.locator('#exl-highlight-subbar [data-hl-mode="rect"]').click();
+      await studio17.waitForTimeout(100);
+      await studio17.locator('#exl-annotation-modal').evaluate((el) => {
         el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, altKey: true, bubbles: true, cancelable: true }));
       });
-      const rectReadout = await page.locator('#exl-hl-readout').innerText();
+      const rectReadout = await studio17.locator('#exl-hl-readout').innerText();
       assert.ok(rectReadout.includes('9px'), `Expected Highlight Rectangle corner radius 9px after Alt+Scroll, got "${rectReadout}"`);
-      await page.mouse.move(upperCanvasBox.x + 80, upperCanvasBox.y + 80);
-      await page.mouse.down();
-      await page.mouse.move(upperCanvasBox.x + 220, upperCanvasBox.y + 140, { steps: 4 });
-      await page.mouse.up();
-      await page.waitForTimeout(150);
+      await studio17.mouse.move(upperCanvasBox.x + 80, upperCanvasBox.y + 80);
+      await studio17.mouse.down();
+      await studio17.mouse.move(upperCanvasBox.x + 220, upperCanvasBox.y + 140, { steps: 4 });
+      await studio17.mouse.up();
+      await studio17.waitForTimeout(150);
 
-      // Close annotation modal
-      await page.locator('#exl-annotation-modal button', { hasText: /Cancel/i }).first().click();
+      // Close Studio tab cleanly via Cancel button
+      await studio17.locator('#exl-annotation-modal button', { hasText: /Cancel/i }).first().click();
+      await studio17.waitForEvent('close', { timeout: 4000 }).catch(async () => {
+        if (!studio17.isClosed()) await studio17.close();
+      });
+      await page.bringToFront();
 
       record('17. UI SVG icons, Sticky stacked dock + area pinning, MP4/GIF export + player tab, Studio Highlighter', true);
     } catch (err) {
@@ -2442,9 +2508,9 @@ async function main() {
       await note20.locator('.exl-hl-note-delete').click();
       await page.waitForTimeout(200);
 
-      // 20B. Chrome Web Store v1.1.1 release package, popup logo/version & store-assets verification
+      // 20B. Chrome Web Store v1.2.0 release package, popup logo/version & store-assets verification
       const manifestData = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'manifest.json'), 'utf8'));
-      assert.equal(manifestData.version, '1.1.1', `Expected manifest version 1.1.1, got ${manifestData.version}`);
+      assert.equal(manifestData.version, '1.2.0', `Expected manifest version 1.2.0, got ${manifestData.version}`);
       assert.equal('update_url' in manifestData, false, 'manifest.json must not include update_url for Chrome Web Store');
       const warResources = (manifestData.web_accessible_resources || []).flatMap((r) => r.resources || []);
       assert.equal(warResources.includes('img/*'), false, 'web_accessible_resources should not include unused img/*');
@@ -2607,17 +2673,23 @@ async function main() {
       assert.equal(bmOrphanCheck.stillInCols, false, 'Deleted bookmark ID should be pruned from collection bookmarkIds');
       await sp21.close();
 
-      // 21C. Upgraded Dark-Glass Screenshot Editing Studio, Interactive Sliders, Readouts & Pixelate/Blur/Solid x Rect/Ruler/Handsfree Redact
+      // 21C. Upgraded Dark-Glass Screenshot Editing Studio (Extension Tab), Interactive Sliders, Readouts & Pixelate/Blur/Solid x Rect/Ruler/Handsfree Redact
       await page.bringToFront();
+      const studio21Promise = context.waitForEvent('page', {
+        predicate: (p) => p.url().includes('screenshot-studio.html'),
+        timeout: 12000
+      });
       await sw.evaluate(async (targetUrl) => {
         const tabs = await chrome.tabs.query({});
         const t = tabs.find((x) => x.url === targetUrl);
         if (t?.id) await chrome.tabs.sendMessage(t.id, { action: 'startScreenshotCapture', mode: 'visible' });
       }, page.url());
-      await page.waitForSelector('#exl-studio-toolbar', { state: 'visible', timeout: 10000 });
-      await page.waitForSelector('#exl-annotation-canvas', { state: 'visible', timeout: 10000 });
+      const studio21 = await studio21Promise;
+      await studio21.waitForSelector('#exl-studio-toolbar', { state: 'visible', timeout: 10000 });
+      await studio21.waitForSelector('#exl-annotation-canvas', { state: 'visible', timeout: 10000 });
+      await studio21.waitForTimeout(250);
 
-      const studioThemeAudit = await page.evaluate(() => {
+      const studioThemeAudit = await studio21.evaluate(() => {
         const tb = document.getElementById('exl-studio-toolbar');
         const rgb = (getComputedStyle(tb).backgroundColor.match(/\d+/g) || []).map(Number);
         const swatches = tb.querySelectorAll('.exl-studio-swatch').length;
@@ -2627,65 +2699,68 @@ async function main() {
       assert.equal(studioThemeAudit.swatches, 6, `Expected 6 quick color swatches in Studio toolbar, got ${studioThemeAudit.swatches}`);
 
       // Highlight Ruler interactive stepper & Angle 0° reset
-      await page.locator('#exl-studio-toolbar [data-studio-tool="highlighter"]').click();
-      await page.locator('#exl-highlight-subbar [data-hl-mode="ruler"]').click();
-      await page.waitForTimeout(120);
-      await page.locator('#exl-highlight-subbar .exl-studio-ctrl-group', { hasText: 'Angle' }).locator('.exl-studio-step-btn', { hasText: '+' }).click();
-      const hlAfterStep = await page.locator('#exl-hl-readout').innerText();
+      await studio21.locator('#exl-studio-toolbar [data-studio-tool="highlighter"]').click();
+      await studio21.locator('#exl-highlight-subbar [data-hl-mode="ruler"]').click();
+      await studio21.waitForTimeout(120);
+      await studio21.locator('#exl-highlight-subbar .exl-studio-ctrl-group', { hasText: 'Angle' }).locator('.exl-studio-step-btn', { hasText: '+' }).click();
+      const hlAfterStep = await studio21.locator('#exl-hl-readout').innerText();
       assert.ok(hlAfterStep.includes('Angle: 5°') && hlAfterStep.includes('Width:') && hlAfterStep.includes('Height:'), `Expected explicit Angle/Width/Height readout after slider step, got "${hlAfterStep}"`);
-      await page.locator('#exl-highlight-subbar .exl-studio-ctrl-group', { hasText: 'Angle' }).locator('.exl-studio-step-btn', { hasText: '0°' }).click();
-      assert.ok((await page.locator('#exl-hl-readout').innerText()).includes('Angle: 0°'), 'Expected 0° reset button to restore Angle: 0°');
+      await studio21.locator('#exl-highlight-subbar .exl-studio-ctrl-group', { hasText: 'Angle' }).locator('.exl-studio-step-btn', { hasText: '0°' }).click();
+      assert.ok((await studio21.locator('#exl-hl-readout').innerText()).includes('Angle: 0°'), 'Expected 0° reset button to restore Angle: 0°');
 
       // Upgraded Redact tool: Pixelate / Blur / Solid x Rectangle / Ruler / Handsfree
-      await page.locator('#exl-studio-toolbar [data-studio-tool="blur"]').click();
-      await page.waitForSelector('#exl-redact-subbar', { state: 'visible', timeout: 4000 });
-      assert.equal(await page.locator('#exl-redact-subbar [data-redact-style]').count(), 3, 'Expected 3 Redact styles (Pixelate, Blur, Solid)');
-      assert.equal(await page.locator('#exl-redact-subbar [data-redact-mode]').count(), 3, 'Expected 3 Redact shapes (Rectangle, Ruler, Handsfree)');
+      await studio21.locator('#exl-studio-toolbar [data-studio-tool="blur"]').click();
+      await studio21.waitForSelector('#exl-redact-subbar', { state: 'visible', timeout: 4000 });
+      assert.equal(await studio21.locator('#exl-redact-subbar [data-redact-style]').count(), 3, 'Expected 3 Redact styles (Pixelate, Blur, Solid)');
+      assert.equal(await studio21.locator('#exl-redact-subbar [data-redact-mode]').count(), 3, 'Expected 3 Redact shapes (Rectangle, Ruler, Handsfree)');
 
-      await page.locator('#exl-redact-subbar [data-redact-style="blur"]').click();
-      await page.locator('#exl-redact-subbar [data-redact-mode="ruler"]').click();
-      await page.locator('#exl-annotation-modal').evaluate((el) => {
+      await studio21.locator('#exl-redact-subbar [data-redact-style="blur"]').click();
+      await studio21.locator('#exl-redact-subbar [data-redact-mode="ruler"]').click();
+      await studio21.locator('#exl-annotation-modal').evaluate((el) => {
         el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, altKey: true, bubbles: true, cancelable: true }));
       });
-      const redactReadout = await page.locator('#exl-redact-readout').innerText();
+      const redactReadout = await studio21.locator('#exl-redact-readout').innerText();
       assert.ok(redactReadout.includes('Blur') && redactReadout.includes('Angle: 5°'), `Expected Blur + Angle: 5° in Redact readout, got "${redactReadout}"`);
 
       // Stamp a rotated Blur Ruler redaction & a Solid Rectangle redaction
-      const studioBox = await page.locator('.upper-canvas').boundingBox();
+      const studioBox = await studio21.locator('.upper-canvas').boundingBox();
       assert.ok(studioBox, 'Missing Studio .upper-canvas bounding box');
-      await page.mouse.click(studioBox.x + 220, studioBox.y + 140);
-      await page.waitForTimeout(160);
+      await studio21.mouse.click(studioBox.x + 220, studioBox.y + 140);
+      await studio21.waitForTimeout(160);
 
-      await page.locator('#exl-redact-subbar [data-redact-style="solid"]').click();
-      await page.locator('#exl-redact-subbar [data-redact-mode="rect"]').click();
-      await page.mouse.move(studioBox.x + 100, studioBox.y + 200);
-      await page.mouse.down();
-      await page.mouse.move(studioBox.x + 240, studioBox.y + 245, { steps: 4 });
-      await page.mouse.up();
-      await page.waitForTimeout(140);
+      await studio21.locator('#exl-redact-subbar [data-redact-style="solid"]').click();
+      await studio21.locator('#exl-redact-subbar [data-redact-mode="rect"]').click();
+      await studio21.mouse.move(studioBox.x + 100, studioBox.y + 200);
+      await studio21.mouse.down();
+      await studio21.mouse.move(studioBox.x + 240, studioBox.y + 245, { steps: 4 });
+      await studio21.mouse.up();
+      await studio21.waitForTimeout(140);
 
       // Callout subbar live Next Badge counter + Reset to #1
-      await page.locator('#exl-studio-toolbar [data-studio-tool="callout"]').click();
-      await page.waitForSelector('#exl-tool-subbar', { state: 'visible', timeout: 3000 });
-      assert.ok((await page.locator('#exl-tool-subbar').innerText()).includes('Next Badge: #1'), 'Expected Callout subbar to show Next Badge: #1');
-      await page.mouse.click(studioBox.x + 300, studioBox.y + 180);
-      await page.waitForTimeout(120);
-      assert.ok((await page.locator('#exl-tool-subbar').innerText()).includes('Next Badge: #2'), 'Expected Callout subbar to increment to Next Badge: #2');
-      await page.locator('#exl-tool-subbar button', { hasText: 'Reset to #1' }).click();
-      assert.ok((await page.locator('#exl-tool-subbar').innerText()).includes('Next Badge: #1'), 'Expected Reset to #1 to reset Callout counter');
+      await studio21.locator('#exl-studio-toolbar [data-studio-tool="callout"]').click();
+      await studio21.waitForSelector('#exl-tool-subbar', { state: 'visible', timeout: 3000 });
+      assert.ok((await studio21.locator('#exl-tool-subbar').innerText()).includes('Next Badge: #1'), 'Expected Callout subbar to show Next Badge: #1');
+      await studio21.mouse.click(studioBox.x + 300, studioBox.y + 180);
+      await studio21.waitForTimeout(120);
+      assert.ok((await studio21.locator('#exl-tool-subbar').innerText()).includes('Next Badge: #2'), 'Expected Callout subbar to increment to Next Badge: #2');
+      await studio21.locator('#exl-tool-subbar button', { hasText: 'Reset to #1' }).click();
+      assert.ok((await studio21.locator('#exl-tool-subbar').innerText()).includes('Next Badge: #1'), 'Expected Reset to #1 to reset Callout counter');
 
       // Drag-to-draw Box + Ctrl+Z Undo shortcut
-      await page.locator('#exl-studio-toolbar [data-studio-tool="rectangle"]').click();
-      await page.mouse.move(studioBox.x + 60, studioBox.y + 60);
-      await page.mouse.down();
-      await page.mouse.move(studioBox.x + 170, studioBox.y + 120, { steps: 4 });
-      await page.mouse.up();
-      await page.waitForTimeout(120);
-      await page.keyboard.press('Control+z');
-      await page.waitForTimeout(150);
+      await studio21.locator('#exl-studio-toolbar [data-studio-tool="rectangle"]').click();
+      await studio21.mouse.move(studioBox.x + 60, studioBox.y + 60);
+      await studio21.mouse.down();
+      await studio21.mouse.move(studioBox.x + 170, studioBox.y + 120, { steps: 4 });
+      await studio21.mouse.up();
+      await studio21.waitForTimeout(120);
+      await studio21.keyboard.press('Control+z');
+      await studio21.waitForTimeout(150);
 
-      await page.locator('#exl-studio-toolbar button', { hasText: /Cancel/i }).first().click();
-      await page.waitForSelector('#exl-annotation-modal', { state: 'detached', timeout: 4000 });
+      await studio21.locator('#exl-studio-toolbar button', { hasText: /Cancel/i }).first().click();
+      await studio21.waitForEvent('close', { timeout: 4000 }).catch(async () => {
+        if (!studio21.isClosed()) await studio21.close();
+      });
+      await page.bringToFront();
 
       record('21. Backlog: Full-workspace Export/Import, Hardened Bookmarks & Dark-Glass Studio + Redact', true);
     } catch (err) {
@@ -3841,6 +3916,7 @@ async function main() {
       assert.equal(studioGifValid, true, 'Expected Video Studio GIF export to produce valid GIF89a binary');
 
       // Save as New Copy (WebM) -> preserves original + creates new LocalDb & storage copy
+      await studioTab.bringToFront();
       await studioTab.locator('#cp-v3-format-bar [data-format="webm"]').click();
       await studioTab.locator('#btn-cp-v3-save-copy').click();
       await studioTab.waitForTimeout(80);
@@ -4197,17 +4273,393 @@ async function main() {
     } finally {
       if (hybridPage) await hybridPage.close().catch(() => {});
     }
+
+    // 32. Zero-Footprint Performance, Lazy Storage, Event-Driven SPA Routing & Media Overlay Protection
+    let perfPage = null;
+    try {
+      // 32A. Manifest payload budget (< 1150 KB, down ~500 KB from 1591 KB) & zero heavy/legacy eager scripts
+      const manifestJson = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'manifest.json'), 'utf8'));
+      assert.equal(manifestJson.version, '1.2.0', `Expected manifest version 1.2.0, got ${manifestJson.version}`);
+      const csFiles = (manifestJson.content_scripts || []).flatMap((c) => [...(c.js || []), ...(c.css || [])]);
+      const csTotalBytes = csFiles.reduce((acc, rel) => acc + fs.statSync(path.join(ROOT_DIR, rel)).size, 0);
+      assert.ok(csTotalBytes < 1150 * 1024, `Content-script total payload must be < 1150 KB, got ${(csTotalBytes / 1024).toFixed(1)} KB`);
+      for (const banned of ['lib/fabric.min.js', 'modules/dataMigration.js', 'modules/storageQuotaManager.js', 'modules/highlightsSidepanel.js', 'modules/passageDiff.js']) {
+        assert.equal(csFiles.includes(banned), false, `Forbidden heavy/legacy script found in content_scripts: ${banned}`);
+      }
+
+      const queryPerfTelemetry = async (targetUrlPrefix) => sw.evaluate(async (prefix) => {
+        const tabs = await chrome.tabs.query({});
+        const t = tabs.find((x) => x.url && x.url.startsWith(prefix));
+        if (!t) throw new Error('Perf fixture tab not found');
+        return chrome.tabs.sendMessage(t.id, { action: 'getPerformanceTelemetry' });
+      }, targetUrlPrefix);
+
+      // 32B. Passive page visit writes ZERO exl_layers_* keys, sets migration flag once in SW, injects ZERO ThemeEngine styles in Auto mode
+      const perfUrl = `${baseUrl}/perf-fixture.html?passive=1`;
+      perfPage = await context.newPage();
+      await perfPage.goto(perfUrl, { waitUntil: 'domcontentloaded' });
+      await perfPage.waitForTimeout(700);
+
+      const passiveStorageAudit = await sw.evaluate(async (targetUrl) => {
+        const all = await chrome.storage.local.get(null);
+        return {
+          hasLayerKey: Object.prototype.hasOwnProperty.call(all, `exl_layers_${targetUrl}`),
+          hasActiveKey: Object.prototype.hasOwnProperty.call(all, `exl_active_layer_${targetUrl}`),
+          migrationDone: all.exl_migration_v1_done === true,
+          layerPruneDone: all.exl_layer_prune_v1_done === true
+        };
+      }, perfUrl);
+      assert.equal(passiveStorageAudit.hasLayerKey, false, 'Passive page visit must NOT write exl_layers_<url> to storage');
+      assert.equal(passiveStorageAudit.hasActiveKey, false, 'Passive page visit must NOT write exl_active_layer_<url> to storage');
+      assert.equal(passiveStorageAudit.migrationDone, true, 'Background SW must set exl_migration_v1_done === true once');
+      assert.equal(passiveStorageAudit.layerPruneDone, true, 'Background SW must set exl_layer_prune_v1_done === true once');
+
+      // 32C. Genuine isolated-world idle telemetry: 0 ThemeEngine styles, 0 URL polling interval, 0 pointermove/scroll/observer listeners!
+      for (let i = 0; i < 60; i++) {
+        await perfPage.mouse.move(100 + (i * 5) % 400, 80 + (i * 7) % 300);
+      }
+      await perfPage.waitForTimeout(200);
+      const idleTel = await queryPerfTelemetry(`${baseUrl}/perf-fixture.html`);
+      assert.equal(idleTel.themeBaseStyleMounted, false, 'ThemeEngine in default Auto mode must inject 0 <style> elements');
+      assert.equal(idleTel.hasUrlCheckInterval, false, 'Content script must not run 500ms setInterval URL polling');
+      assert.equal(idleTel.layerPersisted, false, 'LayerManager must stay virtual/unpersisted on passive visit');
+      assert.equal(idleTel.highlighter?.v2PointerMoveAttached, false, 'pointermove listener must stay detached when 0 highlights exist');
+      assert.equal(idleTel.highlighter?.v2ScrollResizeAttached, false, 'scroll/resize listener must stay detached when overlay is closed');
+      assert.equal(idleTel.highlighter?.contentObserverActive, false, 'MutationObserver must stay disconnected when pendingHighlights === 0');
+      assert.equal(idleTel.highlighter?.hitTestEfpCalls, 0, 'Expected 0 document.elementFromPoint calls on 60 idle pointermove events');
+      assert.equal(idleTel.stickyNotes?.pinnedScrollAttached, false, 'StickyNotes capture-scroll listener must stay detached when 0 notes exist');
+      assert.equal(idleTel.stickyNotes?.broadcastActive, false, 'StickyNotes BroadcastChannel must stay closed when 0 notes exist');
+
+      // 32D. Creating a highlight lazily persists LayerManager, activates pointermove cleanly, still keeps 0 elementFromPoint via target.closest fast path, then detaches on delete!
+      await selectPhrase(perfPage, '#perf-para', 'smooth video playback');
+      const perfBox = await perfPage.locator('#perf-para').boundingBox();
+      await perfPage.evaluate(({ x, y }) => {
+        const para = document.getElementById('perf-para');
+        para.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y }));
+      }, { x: perfBox.x + 80, y: perfBox.y + 8 });
+      await perfPage.waitForTimeout(300);
+      await perfPage.evaluate(() => {
+        const host = document.getElementById('pena-highlighter-overlay-host');
+        const btn = host?.shadowRoot?.querySelector('[data-action="color"][data-color="amber"], [data-color="amber"]');
+        if (btn) btn.click();
+      });
+      await perfPage.waitForTimeout(450);
+
+      const postCreateAudit = await sw.evaluate(async (targetUrl) => {
+        const all = await chrome.storage.local.get([`exl_layers_${targetUrl}`, `exl_active_layer_${targetUrl}`]);
+        return {
+          hasLayerKey: Boolean(all[`exl_layers_${targetUrl}`]),
+          hasActiveKey: Boolean(all[`exl_active_layer_${targetUrl}`])
+        };
+      }, perfUrl);
+      assert.equal(postCreateAudit.hasLayerKey, true, 'Creating a highlight must lazily persist exl_layers_<url>');
+      assert.equal(postCreateAudit.hasActiveKey, true, 'Creating a highlight must lazily persist exl_active_layer_<url>');
+
+      const spanCount = await perfPage.locator('.exl-hl-highlight[data-highlight-id]').count();
+      assert.equal(spanCount, 1, 'Expected 1 highlight created on perf fixture');
+
+      const hlBox = await perfPage.locator('.exl-hl-highlight').first().boundingBox();
+      await perfPage.mouse.move(hlBox.x + 12, hlBox.y + 6);
+      await perfPage.waitForTimeout(150);
+      const activeTel = await queryPerfTelemetry(`${baseUrl}/perf-fixture.html`);
+      assert.equal(activeTel.highlighter?.v2PointerMoveAttached, true, 'pointermove listener must activate when highlights exist');
+      assert.equal(activeTel.highlighter?.hitTestEfpCalls, 0, 'Expected 0 elementFromPoint calls using target.closest fast path');
+
+      // Delete highlight via isolated-world message & verify listeners detach back to zero-cost idle!
+      await sw.evaluate(async (prefix) => {
+        const tabs = await chrome.tabs.query({});
+        const t = tabs.find((x) => x.url && x.url.startsWith(prefix));
+        if (t) await chrome.tabs.sendMessage(t.id, { action: 'clearPageHighlights' });
+      }, `${baseUrl}/perf-fixture.html`);
+      await perfPage.waitForTimeout(250);
+      const afterClearTel = await queryPerfTelemetry(`${baseUrl}/perf-fixture.html`);
+      assert.equal(afterClearTel.highlighter?.highlightCount, 0, 'Expected 0 highlights after clear');
+      assert.equal(afterClearTel.highlighter?.v2PointerMoveAttached, false, 'pointermove listener must detach once last highlight is removed');
+
+      // 32E. Event-driven SPA route detection via history.pushState + hashchange (zero polling)
+      const spaRoute2 = `${baseUrl}/perf-fixture.html?spa=route2`;
+      await perfPage.evaluate((nextUrl) => {
+        history.pushState({ step: 2 }, '', nextUrl);
+      }, spaRoute2);
+      await perfPage.waitForTimeout(450);
+      const telRoute2 = await queryPerfTelemetry(`${baseUrl}/perf-fixture.html`);
+      assert.equal(telRoute2.currentUrl, spaRoute2, `Event-driven SPA routing failed to detect pushState (${telRoute2.currentUrl} !== ${spaRoute2})`);
+
+      await perfPage.evaluate(() => { window.location.hash = '#section-2'; });
+      await perfPage.waitForTimeout(250);
+      const telHash = await queryPerfTelemetry(`${baseUrl}/perf-fixture.html`);
+      assert.ok(telHash.currentUrl.endsWith('#section-2'), `hashchange failed to update currentUrl, got ${telHash.currentUrl}`);
+
+      // 32F. ThemeEngine Dark Mode incremental mutation budget (< 50ms sync) + zero button/a/span/i layout sweep + fullscreen <video> filter suspension
+      const perfHost = new URL(perfUrl).hostname;
+      await sw.evaluate(async (host) => {
+        const res = await chrome.storage.sync.get({ tm_site_overrides: {} });
+        const overrides = { ...(res.tm_site_overrides || {}), [host]: { mode: 'dark', engine: 'smart', fixMedia: true, brightness: 100, contrast: 100, warmth: 0 } };
+        await chrome.storage.sync.set({ tm_site_overrides: overrides });
+      }, perfHost);
+      await perfPage.waitForTimeout(450);
+
+      const tmMutationAudit = await perfPage.evaluate(async () => {
+        const feed = document.getElementById('perf-dynamic-feed');
+        const t0 = performance.now();
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < 150; i++) {
+          const card = document.createElement('div');
+          card.className = 'dyn-card';
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('width', '20');
+          svg.setAttribute('height', '20');
+          svg.innerHTML = '<path fill="#111827" d="M0 0h20v20H0z"/>';
+          const span = document.createElement('span');
+          span.textContent = 'dynamic-' + i;
+          card.append(svg, span);
+          frag.appendChild(card);
+        }
+        feed.appendChild(frag);
+        const syncMs = performance.now() - t0;
+        await new Promise((r) => setTimeout(r, 850));
+        const touchedSpans = document.querySelectorAll('#perf-span-grid [data-tm-media]').length;
+        const classifiedSvgs = document.querySelectorAll('#perf-dynamic-feed svg[data-tm-media="svg-to-light-ink"]').length;
+        return { syncMs, touchedSpans, classifiedSvgs, tier: document.documentElement.getAttribute('data-tm-tier') };
+      });
+      assert.ok(tmMutationAudit.syncMs < 50, `Expected synchronous DOM burst < 50ms, took ${tmMutationAudit.syncMs.toFixed(1)}ms`);
+      assert.equal(tmMutationAudit.touchedSpans, 0, `Expected 0 span/button/a elements scanned with data-tm-media, got ${tmMutationAudit.touchedSpans}`);
+      assert.ok(tmMutationAudit.classifiedSvgs > 0, `Expected dynamic dark SVGs to still be classified in idle batches, got ${tmMutationAudit.classifiedSvgs}`);
+
+      // Tier-3 Filter fullscreen <video> suspension & restore via isolated-world ThemeEngine
+      await sw.evaluate(async (host) => {
+        const res = await chrome.storage.sync.get({ tm_site_overrides: {} });
+        const overrides = { ...(res.tm_site_overrides || {}), [host]: { mode: 'dark', engine: 'filter', fixMedia: true, brightness: 100, contrast: 100, warmth: 0 } };
+        await chrome.storage.sync.set({ tm_site_overrides: overrides });
+      }, perfHost);
+      await perfPage.waitForTimeout(350);
+
+      const fsBefore = await perfPage.evaluate(() => document.documentElement.getAttribute('data-tm-filter'));
+      const fsDuring = await sw.evaluate(async (prefix) => {
+        const tabs = await chrome.tabs.query({});
+        const t = tabs.find((x) => x.url && x.url.startsWith(prefix));
+        return chrome.tabs.sendMessage(t.id, { action: 'testSyncFullscreenVideoFilter', mode: 'dark', selector: '#perf-video' });
+      }, `${baseUrl}/perf-fixture.html`);
+      const fsAfter = await sw.evaluate(async (prefix) => {
+        const tabs = await chrome.tabs.query({});
+        const t = tabs.find((x) => x.url && x.url.startsWith(prefix));
+        return chrome.tabs.sendMessage(t.id, { action: 'testSyncFullscreenVideoFilter', mode: 'dark', selector: null });
+      }, `${baseUrl}/perf-fixture.html`);
+      assert.equal(fsBefore, 'dark', `Expected Tier-3 data-tm-filter="dark" before fullscreen, got ${fsBefore}`);
+      assert.equal(fsDuring.filter, null, 'Tier-3 data-tm-filter must suspend during fullscreen <video>');
+      assert.equal(fsDuring.suspended, 'dark', 'data-tm-filter-suspended must record suspended mode');
+      assert.equal(fsAfter.filter, 'dark', 'Tier-3 data-tm-filter must restore after exiting fullscreen');
+      assert.equal(fsAfter.suspended, null, 'data-tm-filter-suspended must clear after exiting fullscreen');
+
+      // 32G. Empty-Layer Pruner safety proof: prunes ONLY empty default-only Layer 1 keys, preserves pages with highlights/custom layers
+      const pruneAudit = await sw.evaluate(async () => {
+        const emptyUrl = 'http://127.0.0.1/prune-empty-test';
+        const busyUrl = 'http://127.0.0.1/prune-busy-test';
+        const customUrl = 'http://127.0.0.1/prune-custom-test';
+        await chrome.storage.local.set({
+          [`exl_layers_${emptyUrl}`]: { layer_old_1: { id: 'layer_old_1', name: 'Layer 1', created: 1, modified: 1 } },
+          [`exl_active_layer_${emptyUrl}`]: 'layer_old_1',
+          [`exl_layers_${busyUrl}`]: { layer_busy_1: { id: 'layer_busy_1', name: 'Layer 1', created: 1, modified: 1 } },
+          [`exl_active_layer_${busyUrl}`]: 'layer_busy_1',
+          [`exl_highlights_v1_layer_busy_1_${busyUrl}`]: { hl_keep: { id: 'hl_keep', text: 'Keep me', pageUrl: busyUrl, layerId: 'layer_busy_1' } },
+          [`exl_layers_${customUrl}`]: {
+            default: { id: 'default', name: 'Layer 1', created: 1, modified: 1 },
+            custom_2: { id: 'custom_2', name: 'Research Layer', created: 2, modified: 2 }
+          },
+          [`exl_active_layer_${customUrl}`]: 'custom_2'
+        });
+        const res = await DataMigration.pruneEmptyDefaultLayers({ force: true });
+        const after = await chrome.storage.local.get([
+          `exl_layers_${emptyUrl}`,
+          `exl_active_layer_${emptyUrl}`,
+          `exl_layers_${busyUrl}`,
+          `exl_layers_${customUrl}`
+        ]);
+        // Cleanup busy/custom synthetic keys
+        await chrome.storage.local.remove([
+          `exl_layers_${busyUrl}`,
+          `exl_active_layer_${busyUrl}`,
+          `exl_highlights_v1_layer_busy_1_${busyUrl}`,
+          `exl_layers_${customUrl}`,
+          `exl_active_layer_${customUrl}`
+        ]);
+        return {
+          prunedKeys: res.prunedKeys,
+          emptyRemoved: !after[`exl_layers_${emptyUrl}`] && !after[`exl_active_layer_${emptyUrl}`],
+          busyPreserved: Boolean(after[`exl_layers_${busyUrl}`]),
+          customPreserved: Boolean(after[`exl_layers_${customUrl}`])
+        };
+      });
+      assert.equal(pruneAudit.emptyRemoved, true, 'Pruner must remove empty default-only Layer 1 keys');
+      assert.equal(pruneAudit.busyPreserved, true, 'Pruner MUST preserve Layer 1 on URLs with highlights');
+      assert.equal(pruneAudit.customPreserved, true, 'Pruner MUST preserve URLs with custom layers');
+
+      // Reset ThemeEngine override & clean up perf keys
+      await sw.evaluate(async (host) => {
+        const res = await chrome.storage.sync.get({ tm_site_overrides: {} });
+        const overrides = { ...(res.tm_site_overrides || {}) };
+        delete overrides[host];
+        await chrome.storage.sync.set({ tm_site_overrides: overrides });
+        const all = await chrome.storage.local.get(null);
+        const rm = Object.keys(all).filter((k) => k.includes('perf-fixture.html'));
+        if (rm.length) await chrome.storage.local.remove(rm);
+      }, perfHost);
+
+      record('32. Zero-Footprint Performance, Lazy Storage, Event-Driven SPA Routing & Media Overlay Protection', true, `payload=${(csTotalBytes / 1024).toFixed(1)}KB syncMs=${tmMutationAudit.syncMs.toFixed(1)}ms`);
+    } catch (err) {
+      record('32. Zero-Footprint Performance, Lazy Storage, Event-Driven SPA Routing & Media Overlay Protection', false, err.message);
+    } finally {
+      if (perfPage) await perfPage.close().catch(() => {});
+    }
+
+    // 33. Extension-Page Screenshot Studio Full Feature-Parity, Edit-From-Any-Tab & LocalDb v4 Proof
+    let sp33 = null;
+    let studio33New = null;
+    let studio33Edit = null;
+    try {
+      await page.bringToFront();
+      // 33A. Trigger Region capture drag -> launches screenshot-studio.html?draft=...
+      const regionStudioPromise = context.waitForEvent('page', {
+        predicate: (p) => p.url().includes('screenshot-studio.html'),
+        timeout: 15000
+      });
+      await sw.evaluate(async (targetUrl) => {
+        const tabs = await chrome.tabs.query({});
+        const t = tabs.find((x) => x.url === targetUrl);
+        if (!t) throw new Error('Test page tab not found for region capture');
+        await chrome.tabs.sendMessage(t.id, { action: 'startScreenshotCapture', mode: 'region' });
+      }, page.url());
+      await page.waitForSelector('#exl-screenshot-overlay', { state: 'visible', timeout: 5000 });
+      await page.mouse.move(120, 120);
+      await page.mouse.down();
+      await page.mouse.move(460, 340, { steps: 5 });
+      await page.mouse.up();
+
+      studio33New = await regionStudioPromise;
+      await studio33New.waitForSelector('#exl-annotation-canvas', { state: 'visible', timeout: 10000 });
+      await studio33New.waitForTimeout(300);
+
+      // Draw a Box annotation and click Save -> persists to chrome.storage.local + routes Side Panel to 'captured'
+      const box33 = await studio33New.locator('.upper-canvas').boundingBox();
+      assert.ok(box33 && box33.width > 100 && box33.height > 80, `Expected cropped region canvas in Studio, got ${JSON.stringify(box33)}`);
+      await studio33New.locator('#exl-studio-toolbar [data-studio-tool="rectangle"]').click();
+      await studio33New.mouse.move(box33.x + 30, box33.y + 30);
+      await studio33New.mouse.down();
+      await studio33New.mouse.move(box33.x + 140, box33.y + 100, { steps: 4 });
+      await studio33New.mouse.up();
+      await studio33New.waitForTimeout(150);
+
+      await studio33New.locator('#exl-studio-toolbar button[data-studio-action="save"]').click();
+      await studio33New.waitForFunction(() => Boolean(document.body.dataset.penaStudioSavedKey), { timeout: 6000 });
+      const savedKey = await studio33New.evaluate(() => document.body.dataset.penaStudioSavedKey);
+      const savedId = await studio33New.evaluate(() => document.body.dataset.penaStudioSavedId);
+      assert.ok(savedKey && savedKey.startsWith('exl_screenshots_v1_'), `Expected saved screenshot key, got ${savedKey}`);
+
+      const sessionTabCheck = await sw.evaluate(async () => {
+        const s = await chrome.storage.session.get(['penaPendingSidepanelTab']);
+        return s.penaPendingSidepanelTab;
+      });
+      assert.equal(sessionTabCheck, 'captured', `Expected Save to set penaPendingSidepanelTab='captured', got ${sessionTabCheck}`);
+      await studio33New.close();
+      studio33New = null;
+
+      // 33B. Edit-From-Any-Tab proof: Open Side Panel on extension origin (NO active http tab required), click Edit -> opens screenshot-studio.html?editKey=...
+      sp33 = await context.newPage();
+      await sp33.goto(`chrome-extension://${extId}/sidepanel.html`, { waitUntil: 'domcontentloaded' });
+      await sp33.bringToFront();
+      await sp33.locator('#tab-captured').click();
+      const shotCard = sp33.locator('#captured-list .screenshot-card').first();
+      await shotCard.waitFor({ state: 'visible', timeout: 5000 });
+
+      const editStudioPromise = context.waitForEvent('page', {
+        predicate: (p) => p.url().includes('screenshot-studio.html') && p.url().includes('editKey='),
+        timeout: 10000
+      });
+      assert.equal(await shotCard.count(), 1, 'Expected newly saved screenshot card in Side Panel Shots tab');
+      await shotCard.locator('[data-act="edit"]').click();
+
+      studio33Edit = await editStudioPromise;
+      await studio33Edit.waitForSelector('#exl-annotation-canvas', { state: 'visible', timeout: 10000 });
+      await studio33Edit.waitForTimeout(250);
+
+      // Update in place (verify Update button label & zero duplicate storage keys)
+      const updateBtnText = await studio33Edit.locator('#exl-studio-toolbar button[data-studio-action="save"]').innerText();
+      assert.ok(updateBtnText.includes('Update'), `Expected Edit mode Save button to say Update, got "${updateBtnText}"`);
+      const editBox = await studio33Edit.locator('.upper-canvas').boundingBox();
+      await studio33Edit.locator('#exl-studio-toolbar [data-studio-tool="callout"]').click();
+      await studio33Edit.mouse.click(editBox.x + 80, editBox.y + 80);
+      await studio33Edit.waitForTimeout(150);
+
+      const countBeforeUpdate = await sw.evaluate(async () => {
+        const all = await chrome.storage.local.get(null);
+        return Object.keys(all).filter((k) => k.startsWith('exl_screenshots_v1_')).length;
+      });
+      await studio33Edit.locator('#exl-studio-toolbar button[data-studio-action="save"]').click();
+      await studio33Edit.waitForTimeout(450);
+
+      const updateVerify = await sw.evaluate(async (key) => {
+        const all = await chrome.storage.local.get(null);
+        const shotKeys = Object.keys(all).filter((k) => k.startsWith('exl_screenshots_v1_'));
+        return {
+          countAfter: shotKeys.length,
+          sameKeyUpdated: Boolean(all[key] && all[key].updatedAt)
+        };
+      }, savedKey);
+      assert.equal(updateVerify.countAfter, countBeforeUpdate, `In-place Update must not create duplicate screenshot keys (${countBeforeUpdate} -> ${updateVerify.countAfter})`);
+      assert.equal(updateVerify.sameKeyUpdated, true, 'Updated screenshot key must exist with updatedAt');
+
+      // 33C. LocalDb v4 schema & draft round-trip integrity proof
+      const dbAudit = await sw.evaluate(async () => {
+        const db = await LocalDb.openDb();
+        const storeNames = Array.from(db.objectStoreNames);
+        await LocalDb.saveScreenshotDraft({ id: 'draft_test_v4', dataUrl: 'data:image/png;base64,AA==', timestamp: Date.now() });
+        const loaded = await LocalDb.getScreenshotDraft('draft_test_v4');
+        await LocalDb.deleteScreenshotDraft('draft_test_v4');
+        const exported = await LocalDb.exportEntities();
+        return {
+          version: db.version,
+          hasRecordings: storeNames.includes('recordings'),
+          hasPageVersions: storeNames.includes('page_versions'),
+          hasDrafts: storeNames.includes('screenshot_drafts'),
+          draftRoundTrip: loaded?.id === 'draft_test_v4',
+          draftExcludedFromExport: !Object.prototype.hasOwnProperty.call(exported.stores || {}, 'screenshot_drafts')
+        };
+      });
+      assert.equal(dbAudit.version, 4, `Expected LocalDb DB_VERSION === 4, got ${dbAudit.version}`);
+      assert.equal(dbAudit.hasRecordings, true, 'LocalDb v4 must preserve recordings store');
+      assert.equal(dbAudit.hasPageVersions, true, 'LocalDb v4 must preserve page_versions store');
+      assert.equal(dbAudit.hasDrafts, true, 'LocalDb v4 must create screenshot_drafts store');
+      assert.equal(dbAudit.draftRoundTrip, true, 'LocalDb v4 screenshot_drafts round-trip failed');
+      assert.equal(dbAudit.draftExcludedFromExport, true, 'screenshot_drafts must be excluded from workspace JSON exports');
+
+      // Cleanup test screenshot
+      await sw.evaluate(async (key) => {
+        await chrome.storage.local.remove([key]);
+      }, savedKey);
+
+      record('33. Extension-Page Screenshot Studio Full Feature-Parity, Edit-From-Any-Tab & LocalDb v4 Proof', true, `savedId=${savedId}`);
+    } catch (err) {
+      record('33. Extension-Page Screenshot Studio Full Feature-Parity, Edit-From-Any-Tab & LocalDb v4 Proof', false, err.message);
+    } finally {
+      if (studio33New && !studio33New.isClosed()) await studio33New.close().catch(() => {});
+      if (studio33Edit && !studio33Edit.isClosed()) await studio33Edit.close().catch(() => {});
+      if (sp33 && !sp33.isClosed()) await sp33.close().catch(() => {});
+    }
   } finally {
-    if (context) await context.close().catch(() => {});
-    server.close();
-    fs.rmSync(USER_DATA_DIR, { recursive: true, force: true });
+    if (context) {
+      await Promise.race([
+        context.close().catch(() => {}),
+        new Promise((r) => setTimeout(r, 8000))
+      ]);
+    }
+    try { server.closeAllConnections?.(); } catch (_) {}
+    try { server.close(); } catch (_) {}
+    try { fs.rmSync(USER_DATA_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (_) {}
   }
 
   const failed = results.filter(r => !r.passed);
   console.log(`\nSummary: ${results.length - failed.length}/${results.length} passed.`);
-  if (failed.length > 0) {
-    process.exitCode = 1;
-  }
+  process.exit(failed.length > 0 ? 1 : 0);
 }
 
 main().catch((err) => {

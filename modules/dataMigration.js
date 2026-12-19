@@ -9,6 +9,8 @@ const DataMigration = (function() {
 
   const BACKUP_PREFIX = 'exl_highlighter_backup_';
   const FULL_BACKUP_PREFIX = 'exl_backup_';
+  const MIGRATION_DONE_KEY = 'exl_migration_v1_done';
+  const LAYER_PRUNE_DONE_KEY = 'exl_layer_prune_v1_done';
   const MAX_BACKUPS = 5;
   const FULL_BACKUP_LIMIT = 5;
   const STORAGE_QUOTA_WARNING_THRESHOLD = 0.8; // 80% of quota
@@ -532,22 +534,23 @@ const DataMigration = (function() {
   }
 
   /**
-   * Find all old-format data across all types
+   * Find all old-format data across all types in a SINGLE storage read
    * @returns {Promise<Object>} Object with arrays of old keys by type
    */
   async function findOldData() {
-    const highlights = await findOldFormatKeys('exl_highlights_');
-    const notes = await findOldFormatKeys('exl_notes_');
-    
-    // Check for old bookmark keys
-    const bookmarkData = await new Promise((resolve) => {
-      chrome.storage.local.get(['exl_bookmark_collections', 'exl_bookmarks'], (result) => {
-        resolve(result);
-      });
-    });
+    const allItems = await getAllStorageItems();
+    const keys = Object.keys(allItems);
+    const versionPattern = /v\d+_/;
+
+    const highlights = keys.filter((key) =>
+      key.startsWith('exl_highlights_') && !versionPattern.test(key.substring('exl_highlights_'.length))
+    );
+    const notes = keys.filter((key) =>
+      key.startsWith('exl_notes_') && !versionPattern.test(key.substring('exl_notes_'.length))
+    );
     const bookmarks = [];
-    if (bookmarkData['exl_bookmark_collections']) bookmarks.push('exl_bookmark_collections');
-    if (bookmarkData['exl_bookmarks']) bookmarks.push('exl_bookmarks');
+    if (allItems['exl_bookmark_collections']) bookmarks.push('exl_bookmark_collections');
+    if (allItems['exl_bookmarks']) bookmarks.push('exl_bookmarks');
 
     return {
       highlights,
@@ -765,21 +768,30 @@ const DataMigration = (function() {
   }
 
   /**
-   * Run all migrations
+   * Run all migrations (runs once in background SW; O(1) short-circuit once exl_migration_v1_done === true)
    * @returns {Promise<boolean>} Success status
    */
-  async function migrateAll() {
+  async function migrateAll(options = {}) {
     try {
-      console.log('[DataMigration] Starting migration...');
+      if (!options.force) {
+        const flagRes = await new Promise((resolve) => {
+          chrome.storage.local.get([MIGRATION_DONE_KEY], (res) => resolve(res || {}));
+        });
+        if (flagRes[MIGRATION_DONE_KEY] === true) {
+          return true;
+        }
+      }
 
-      // Check for old data first
+      // Check for old data in a single read
       const oldData = await findOldData();
       const hasOldData = oldData.highlights.length > 0 || 
                         oldData.notes.length > 0 || 
                         oldData.bookmarks.length > 0;
 
       if (!hasOldData) {
-        console.log('[DataMigration] No old data found, migration not needed');
+        await new Promise((resolve) => {
+          chrome.storage.local.set({ [MIGRATION_DONE_KEY]: true }, resolve);
+        });
         return true;
       }
 
@@ -794,8 +806,10 @@ const DataMigration = (function() {
       const allSuccess = highlightSuccess && noteSuccess && bookmarkSuccess;
 
       if (allSuccess) {
-        // Cleanup old versions after successful migration
         await cleanupOldVersions();
+        await new Promise((resolve) => {
+          chrome.storage.local.set({ [MIGRATION_DONE_KEY]: true }, resolve);
+        });
       }
 
       // Always cleanup old backups
@@ -812,8 +826,126 @@ const DataMigration = (function() {
     }
   }
 
+  /**
+   * Safe, idempotent one-time cleanup of empty default-only "Layer 1" entries
+   * created on passively visited URLs in pre-1.2.0 builds.
+   * Preserves 100% of URLs that have highlights, notes, screenshots, recordings, or custom layers.
+   */
+  async function pruneEmptyDefaultLayers(options = {}) {
+    try {
+      if (!options.force) {
+        const flagRes = await new Promise((resolve) => {
+          chrome.storage.local.get([LAYER_PRUNE_DONE_KEY], (res) => resolve(res || {}));
+        });
+        if (flagRes[LAYER_PRUNE_DONE_KEY] === true) {
+          return { prunedKeys: 0, skipped: true };
+        }
+      }
+
+      const allItems = await getAllStorageItems();
+      const entries = Object.entries(allItems);
+
+      // Collect every URL, URL-hash, and layerId that holds ANY non-empty user data
+      const busyUrls = new Set();
+      const busyUrlHashes = new Set();
+      const busyLayerIds = new Set();
+
+      const markBusy = (url, layerId) => {
+        if (typeof url === 'string' && url) {
+          busyUrls.add(url);
+          busyUrlHashes.add(url.substring(0, 50).replace(/[^a-zA-Z0-9]/g, '_'));
+        }
+        if (typeof layerId === 'string' && layerId && layerId !== 'default') {
+          busyLayerIds.add(layerId);
+        }
+      };
+
+      for (const [k, v] of entries) {
+        if (!v || typeof v !== 'object') continue;
+        if (k.startsWith('exl_highlights_') && k !== 'exl_highlighter_storage_version') {
+          const vals = Array.isArray(v) ? v : Object.values(v);
+          if (vals.length > 0) {
+            vals.forEach((item) => markBusy(item?.pageUrl || item?.url, item?.layerId));
+            // Also extract trailing URL from key format exl_highlights_v1_<layerId>_<url>
+            const urlMatch = k.match(/https?:\/\/.+$/);
+            if (urlMatch) markBusy(urlMatch[0], null);
+          }
+        } else if (k.startsWith('exl_notes_') && k !== 'exl_notes_storage_version') {
+          const vals = Array.isArray(v) ? v : Object.values(v);
+          if (vals.length > 0) {
+            vals.forEach((item) => markBusy(item?.pageUrl || item?.url, item?.layerId));
+            const urlMatch = k.match(/https?:\/\/.+$/);
+            if (urlMatch) markBusy(urlMatch[0], null);
+          }
+        } else if (k.startsWith('exl_screenshots_v1_') || k.startsWith('exl_recordings_v1_')) {
+          markBusy(v.url || v.pageUrl, v.layerId);
+        }
+      }
+
+      // Cross-check extension-origin IndexedDB (LocalDb) if available
+      if (typeof LocalDb !== 'undefined') {
+        try {
+          if (typeof LocalDb.getAllHighlights === 'function') {
+            const dbHls = await LocalDb.getAllHighlights();
+            (dbHls || []).forEach((h) => markBusy(h?.pageUrl || h?.url, h?.layerId));
+          }
+          if (typeof LocalDb.getAllNotes === 'function') {
+            const dbNotes = await LocalDb.getAllNotes();
+            (dbNotes || []).forEach((n) => markBusy(n?.pageUrl || n?.url, n?.layerId));
+          }
+          if (typeof LocalDb.getAllRecordings === 'function') {
+            const dbRecs = await LocalDb.getAllRecordings();
+            (dbRecs || []).forEach((r) => markBusy(r?.url || r?.pageUrl, r?.layerId));
+          }
+        } catch (_) {}
+      }
+
+      const keysToRemove = [];
+      for (const [k, v] of entries) {
+        if (!k.startsWith('exl_layers_')) continue;
+        const pageUrl = k.substring('exl_layers_'.length);
+        if (!v || typeof v !== 'object') continue;
+        const layerList = Object.values(v);
+        if (layerList.length !== 1) continue;
+        const onlyLayer = layerList[0];
+        if (!onlyLayer || (onlyLayer.name || '').trim() !== 'Layer 1') continue;
+
+        const urlHash = pageUrl.substring(0, 50).replace(/[^a-zA-Z0-9]/g, '_');
+        if (
+          busyUrls.has(pageUrl) ||
+          busyUrlHashes.has(urlHash) ||
+          (onlyLayer.id && busyLayerIds.has(onlyLayer.id))
+        ) {
+          continue;
+        }
+
+        keysToRemove.push(k);
+        const activeKey = `exl_active_layer_${pageUrl}`;
+        if (activeKey in allItems) {
+          keysToRemove.push(activeKey);
+        }
+      }
+
+      if (keysToRemove.length > 0) {
+        await new Promise((resolve) => {
+          chrome.storage.local.remove(keysToRemove, resolve);
+        });
+      }
+
+      await new Promise((resolve) => {
+        chrome.storage.local.set({ [LAYER_PRUNE_DONE_KEY]: true }, resolve);
+      });
+
+      return { prunedKeys: keysToRemove.length, skipped: false };
+    } catch (error) {
+      console.error('[DataMigration] Error pruning empty default layers:', error);
+      return { prunedKeys: 0, error: error.message };
+    }
+  }
+
   return {
     migrateAll,
+    pruneEmptyDefaultLayers,
     migrateHighlights,
     migrateNotes,
     migrateBookmarks,

@@ -146,6 +146,9 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 // ========== MESSAGE & URL BOUNDARY HELPERS ==========
 
 function isAllowedTabUrl(rawUrl) {
+  if (typeof PenaV2 !== 'undefined' && typeof PenaV2.isSafeHttpOrExtUrl === 'function') {
+    return PenaV2.isSafeHttpOrExtUrl(rawUrl);
+  }
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
   const trimmed = rawUrl.trim();
   const extOrigin = chrome.runtime.getURL('');
@@ -156,6 +159,54 @@ function isAllowedTabUrl(rawUrl) {
   } catch (_) {
     return false;
   }
+}
+
+const RECORDING_TRANSITION_STALE_MS = 12000;
+
+async function getRecordingState() {
+  try {
+    if (chrome.storage?.session) {
+      const res = await chrome.storage.session.get('penaRecordingState');
+      const entry = res?.penaRecordingState;
+      if (entry && typeof entry.state === 'string') {
+        const age = Date.now() - (entry.updatedAt || 0);
+        if ((entry.state === 'starting' || entry.state === 'stopping') && age > RECORDING_TRANSITION_STALE_MS) {
+          await chrome.storage.session.set({ penaRecordingState: { state: 'idle', updatedAt: Date.now() } });
+          return { state: 'idle', updatedAt: Date.now() };
+        }
+        return entry;
+      }
+    }
+  } catch (_) {}
+  return { state: 'idle', updatedAt: 0 };
+}
+
+async function setRecordingState(state) {
+  try {
+    if (chrome.storage?.session) {
+      await chrome.storage.session.set({
+        penaRecordingState: { state: String(state || 'idle'), updatedAt: Date.now() }
+      });
+    }
+  } catch (_) {}
+}
+
+async function getLastCaptureAt() {
+  try {
+    if (chrome.storage?.session) {
+      const res = await chrome.storage.session.get('penaLastCaptureAt');
+      return Number(res?.penaLastCaptureAt || 0);
+    }
+  } catch (_) {}
+  return 0;
+}
+
+async function setLastCaptureAt(ts) {
+  try {
+    if (chrome.storage?.session) {
+      await chrome.storage.session.set({ penaLastCaptureAt: Number(ts || Date.now()) });
+    }
+  } catch (_) {}
 }
 
 async function setCaptureLock(locked) {
@@ -181,7 +232,7 @@ async function isCaptureLocked() {
 }
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (sender?.id && sender.id !== chrome.runtime.id) {
+  if (!sender || sender.id !== chrome.runtime.id) {
     return false;
   }
 
@@ -229,7 +280,28 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
   if (request.type === 'START_TAB_RECORDING') {
     (async () => {
+      let lockedStarting = false;
       try {
+        const recLock = await getRecordingState();
+        if (recLock.state === 'starting' || recLock.state === 'stopping') {
+          sendResponse({ success: false, fallbackAllowed: false, error: 'Recording transition already in progress' });
+          return;
+        }
+        if (recLock.state === 'recording') {
+          const hasDocExisting = chrome.offscreen && typeof chrome.offscreen.hasDocument === 'function'
+            ? await chrome.offscreen.hasDocument().catch(() => false)
+            : false;
+          const statusExisting = hasDocExisting
+            ? await chrome.runtime.sendMessage({ type: 'OFFSCREEN_GET_STATUS' }).catch(() => null)
+            : null;
+          if (statusExisting && statusExisting.isRecording) {
+            sendResponse({ success: false, fallbackAllowed: false, error: 'A tab recording is already active' });
+            return;
+          }
+        }
+        await setRecordingState('starting');
+        lockedStarting = true;
+
         let tabId = typeof request.tabId === 'number' ? request.tabId : sender.tab?.id;
         let tabUrl = request.url || sender.tab?.url || '';
         if (typeof tabId !== 'number') {
@@ -238,10 +310,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           if (!tabUrl && activeTab?.url) tabUrl = activeTab.url;
         }
         if (typeof tabId !== 'number') {
+          await setRecordingState('idle');
           sendResponse({ success: false, fallbackAllowed: true, error: 'No active tab ID' });
           return;
         }
         if (!chrome.tabCapture || typeof chrome.tabCapture.getMediaStreamId !== 'function' || !chrome.offscreen) {
+          await setRecordingState('idle');
           sendResponse({ success: false, fallbackAllowed: true, error: 'tabCapture/offscreen unavailable' });
           return;
         }
@@ -293,6 +367,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
         if (resp && resp.success) {
           const startedAt = resp.startedAt || Date.now();
+          await setRecordingState('recording');
           if (chrome.storage?.session) {
             chrome.storage.session.set({
               penaActiveRecording: { tabId, startedAt, url: tabUrl }
@@ -303,10 +378,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             status: 'recording',
             startedAt
           }).catch(() => {});
+        } else {
+          await setRecordingState('idle');
         }
 
         sendResponse(resp || { success: false, fallbackAllowed: true, error: 'Offscreen did not respond' });
       } catch (err) {
+        if (lockedStarting) await setRecordingState('idle');
         console.warn('[Background] START_TAB_RECORDING failed:', err?.message);
         sendResponse({ success: false, fallbackAllowed: true, error: err?.message || 'Failed to start tab recording' });
       }
@@ -316,6 +394,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
   if (request.type === 'STOP_TAB_RECORDING') {
     (async () => {
+      await setRecordingState('stopping');
       try {
         const resp = await chrome.runtime.sendMessage({ type: 'OFFSCREEN_STOP_RECORDING' });
         if (chrome.storage?.session) {
@@ -327,6 +406,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           chrome.storage.session.remove(['penaActiveRecording']).catch(() => {});
         }
         sendResponse({ success: false, error: err?.message });
+      } finally {
+        await setRecordingState('idle');
       }
     })();
     return true;
@@ -369,8 +450,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           sendResponse({ success: false, error: 'Invalid or missing recording payload' });
           return;
         }
-        const res = await fetch(rec.dataUrl);
-        const blob = await res.blob();
+        const blob = PenaV2.dataUrlToBlob(rec.dataUrl, /^(video\/|audio\/|application\/octet-stream$)/i);
         let savedToIdb = false;
         if (typeof LocalDb !== 'undefined' && typeof LocalDb.saveRecordingBlob === 'function') {
           await LocalDb.saveRecordingBlob({
@@ -403,9 +483,58 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         const urlHash = (meta.url || '').substring(0, 50).replace(/[^a-zA-Z0-9]/g, '_');
         const storageKey = `exl_recordings_v1_${meta.layerId}_${urlHash}_${meta.id}`;
         await chrome.storage.local.set({ [storageKey]: meta });
+        if (!request.skipAutoStudio) {
+          maybeAutoOpenVideoStudio(meta.id).catch(() => {});
+        }
         sendResponse({ success: true, hasIdbBlob: savedToIdb, storageKey });
       } catch (err) {
         sendResponse({ success: false, error: err?.message || 'Failed to save recording blob' });
+      }
+    })();
+    return true;
+  }
+
+  async function openVideoStudioTab(recordingId) {
+    if (!recordingId || typeof recordingId !== 'string') return false;
+    const studioUrl = chrome.runtime.getURL(`video-player.html?id=${encodeURIComponent(recordingId)}&studio=1`);
+    try {
+      const existingTabs = await chrome.tabs.query({});
+      const match = existingTabs.find((t) => t.url && t.url.startsWith(chrome.runtime.getURL('video-player.html')) && t.url.includes(`id=${encodeURIComponent(recordingId)}`));
+      if (match?.id) {
+        await chrome.tabs.update(match.id, { active: true, url: studioUrl });
+        if (typeof match.windowId === 'number') {
+          await chrome.windows.update(match.windowId, { focused: true }).catch(() => {});
+        }
+        return true;
+      }
+    } catch (_) {}
+    await chrome.tabs.create({ url: studioUrl });
+    return true;
+  }
+
+  async function maybeAutoOpenVideoStudio(recordingId) {
+    if (!recordingId) return;
+    try {
+      const prefs = typeof PenaV2 !== 'undefined' && typeof PenaV2.getVideoStudioPrefs === 'function'
+        ? await PenaV2.getVideoStudioPrefs()
+        : { autoOpenOnStop: false };
+      if (prefs && prefs.autoOpenOnStop === true) {
+        await openVideoStudioTab(recordingId);
+      }
+    } catch (_) {}
+  }
+
+  if (request.type === 'OPEN_VIDEO_STUDIO') {
+    if (sender?.id !== chrome.runtime.id) {
+      sendResponse({ success: false, error: 'Unauthorized sender' });
+      return false;
+    }
+    (async () => {
+      try {
+        const ok = await openVideoStudioTab(request.recordingId);
+        sendResponse({ success: ok });
+      } catch (err) {
+        sendResponse({ success: false, error: err?.message || 'Failed to open Video Studio' });
       }
     })();
     return true;
@@ -426,6 +555,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         if (chrome.storage?.session) {
           chrome.storage.session.remove(['penaActiveRecording']).catch(() => {});
         }
+        await setRecordingState('idle');
         if (typeof request.tabId === 'number') {
           chrome.tabs.sendMessage(request.tabId, {
             type: 'TAB_RECORDING_STATUS',
@@ -435,6 +565,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             recordingId: request.recordingId,
             url: request.url
           }).catch(() => {});
+        }
+        if (!request.skipAutoStudio && request.recordingId) {
+          maybeAutoOpenVideoStudio(request.recordingId).catch(() => {});
         }
         if (chrome.offscreen && typeof chrome.offscreen.closeDocument === 'function') {
           setTimeout(() => {
@@ -462,6 +595,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       if (chrome.storage?.session) {
         chrome.storage.session.remove(['penaActiveRecording']).catch(() => {});
       }
+      setRecordingState('idle').catch(() => {});
       // Close offscreen document cleanly after terminal recording state so stale media/audio handles never leak
       if (chrome.offscreen && typeof chrome.offscreen.closeDocument === 'function') {
         setTimeout(() => {
@@ -1005,10 +1139,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       };
 
       // Chrome enforces MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND (2/sec).
-      // Pace consecutive captures (>= 520ms apart) and retry once on quota errors.
+      // Pace consecutive captures (>= 520ms apart) via session storage (survives SW restarts) and retry once on quota errors.
       const MIN_CAPTURE_INTERVAL_MS = 520;
       const now = Date.now();
-      const waitMs = Math.max(0, (self.__penaLastCaptureAt || 0) + MIN_CAPTURE_INTERVAL_MS - now);
+      const lastCaptureAt = await getLastCaptureAt();
+      const waitMs = Math.max(0, lastCaptureAt + MIN_CAPTURE_INTERVAL_MS - now);
       if (waitMs > 0) {
         await new Promise((r) => setTimeout(r, waitMs));
       }
@@ -1020,7 +1155,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             reject(new Error(errMsg || 'captureVisibleTab failed'));
             return;
           }
-          self.__penaLastCaptureAt = Date.now();
+          setLastCaptureAt(Date.now()).catch(() => {});
           resolve(dataUrl);
         });
       });
@@ -1054,6 +1189,7 @@ if (chrome.tabs?.onRemoved) {
       const active = res?.penaActiveRecording;
       if (active && active.tabId === closedTabId) {
         await chrome.storage.session.remove(['penaActiveRecording']);
+        await setRecordingState('idle');
         await chrome.runtime.sendMessage({ type: 'OFFSCREEN_STOP_RECORDING' }).catch(() => {});
       }
     } catch (_) {}

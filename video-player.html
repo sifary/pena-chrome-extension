@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pena Video Player</title>
+  <title>Pena Video Player &amp; Studio</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="video-studio.css">
   <style>
     body {
       min-height: 100vh;
@@ -53,6 +54,28 @@
       gap: 8px;
       flex-wrap: wrap;
     }
+    .vp-studio-launch-btn {
+      appearance: none;
+      border: 1px solid rgba(129, 140, 248, 0.55);
+      background: #6366f1;
+      color: #ffffff;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 140ms ease;
+    }
+    .vp-studio-launch-btn:hover {
+      background: #4f46e5;
+    }
+    .vp-studio-launch-btn:focus-visible {
+      outline: 2px solid #818cf8;
+      outline-offset: 2px;
+    }
     .vp-stage {
       flex: 1;
       display: flex;
@@ -85,16 +108,204 @@
       </div>
     </div>
     <div class="vp-actions">
+      <button type="button" id="vp-open-studio" class="vp-studio-launch-btn hidden" title="Open Video Studio to trim, crop, annotate, blur PII, and export">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        <span>Edit in Studio</span>
+      </button>
       <button type="button" id="vp-download-native" class="sp-dl-btn hidden">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         <span id="vp-native-fmt">WebM</span>
       </button>
     </div>
   </header>
+
   <main class="vp-stage" id="vp-stage">
     <div id="vp-status" class="vp-status">Loading video…</div>
   </main>
+
+  <!-- Hidden source video driving Video Studio live compositing -->
+  <video id="cp-v3-hidden-video" playsinline style="display:none;"></video>
+
+  <!-- Pena Video Studio Modal (#cp-v3-studio-modal) -->
+  <div id="cp-v3-studio-modal" role="dialog" aria-modal="true" aria-label="Pena Video Studio">
+    <div class="cp-v3-studio-card">
+
+      <!-- 1. Top Header -->
+      <div class="cp-v3-studio-top">
+        <div class="cp-v3-row">
+          <span class="cp-v3-badge" id="cp-v3-studio-badge">VIDEO STUDIO</span>
+          <input type="text" id="inp-cp-v3-filename" class="cp-v3-input" placeholder="Recording title" aria-label="Recording title" />
+        </div>
+        <div class="cp-v3-row">
+          <button type="button" class="cp-v3-btn" id="btn-cp-v3-stamp" title="Stamp source host &amp; UTC timestamp pill onto video">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>+ Timestamp</span>
+          </button>
+          <button type="button" class="cp-v3-btn" id="btn-cp-v3-undo" title="Undo (Ctrl+Z)" disabled>Undo</button>
+          <button type="button" class="cp-v3-btn" id="btn-cp-v3-redo" title="Redo (Ctrl+Y)" disabled>Redo</button>
+          <button type="button" class="cp-v3-btn is-danger" id="btn-cp-v3-del-shape" title="Delete selected annotation (Del)" disabled>Del</button>
+          <button type="button" class="cp-v3-btn" id="btn-cp-v3-clear" title="Clear all annotations">Clear</button>
+          <button type="button" class="cp-v3-btn is-danger" id="btn-cp-v3-close" title="Close Studio (Esc)">Close (Esc)</button>
+        </div>
+      </div>
+
+      <!-- 2. Annotation, Redaction & Crop Toolbar -->
+      <div class="cp-v3-studio-tools">
+        <div class="cp-v3-row">
+          <button type="button" class="cp-v3-tool-pill" data-tool="select" title="Select, move, recolor, or set time window (V)">Select</button>
+          <button type="button" class="cp-v3-tool-pill active" data-tool="arrow" title="Draw arrow (A)">Arrow</button>
+          <button type="button" class="cp-v3-tool-pill" data-tool="rect" title="Draw box (R)">Box</button>
+          <button type="button" class="cp-v3-tool-pill" data-tool="circle" title="Draw circle / ellipse (C)">Circle</button>
+          <button type="button" class="cp-v3-tool-pill" data-tool="highlight" title="Translucent highlight block (H)">Highlight</button>
+          <button type="button" class="cp-v3-tool-pill" data-tool="pen" title="Freehand pen (D)">Pen</button>
+          <button type="button" class="cp-v3-tool-pill" data-tool="text" title="Click canvas to insert inline label (T)">Text</button>
+          <button type="button" class="cp-v3-tool-pill" data-tool="callout" title="Stamp numbered callout badge (N)">Callout</button>
+          <button type="button" class="cp-v3-tool-pill" data-tool="blur" title="Live per-frame Pixelate or Blur PII over moving video (X)">Blur PII</button>
+          <button type="button" class="cp-v3-tool-pill" data-tool="redact" title="Solid blackout PII box (B)">Redact</button>
+          <button type="button" class="cp-v3-tool-pill" data-tool="crop" id="btn-cp-v3-crop-tool" title="Crop video dimensions (K)">Crop Video</button>
+        </div>
+
+        <div class="cp-v3-row">
+          <div class="cp-v3-swatches" id="cp-v3-swatches" role="group" aria-label="Annotation color swatches">
+            <button type="button" class="cp-v3-swatch active" data-color="#6366f1" style="background:#6366f1;" aria-label="Indigo" title="Indigo"></button>
+            <button type="button" class="cp-v3-swatch" data-color="#ef4444" style="background:#ef4444;" aria-label="Crimson" title="Crimson"></button>
+            <button type="button" class="cp-v3-swatch" data-color="#fbbf24" style="background:#fbbf24;" aria-label="Amber" title="Amber"></button>
+            <button type="button" class="cp-v3-swatch" data-color="#10b981" style="background:#10b981;" aria-label="Emerald" title="Emerald"></button>
+            <button type="button" class="cp-v3-swatch" data-color="#38bdf8" style="background:#38bdf8;" aria-label="Sky" title="Sky"></button>
+            <button type="button" class="cp-v3-swatch" data-color="#ffffff" style="background:#ffffff;" aria-label="White" title="White"></button>
+          </div>
+          <input type="color" id="inp-cp-v3-color" class="cp-v3-color-input" value="#6366f1" aria-label="Custom color" title="Custom color" />
+          <select id="sel-cp-v3-stroke" class="cp-v3-select" aria-label="Stroke width" title="Stroke width">
+            <option value="2">2px</option>
+            <option value="4" selected>4px</option>
+            <option value="6">6px</option>
+            <option value="10">10px</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 2B. Contextual Subbar (Blur PII options / Crop aspect presets) -->
+      <div id="cp-v3-subbar" class="cp-v3-subbar"></div>
+
+      <!-- 3. Interactive Canvas Stage -->
+      <div class="cp-v3-canvas-stage">
+        <div class="cp-v3-canvas-wrap">
+          <canvas id="cp-v3-main-canvas" width="1280" height="720"></canvas>
+
+          <!-- Non-blocking Inline Text Composer -->
+          <div id="cp-v3-inline-text-wrap" role="group" aria-label="Annotation text input">
+            <input type="text" id="inp-cp-v3-inline-text" placeholder="Type callout text…" maxlength="120" />
+            <button type="button" class="cp-v3-btn is-primary" id="btn-cp-v3-inline-text-ok">Add</button>
+            <button type="button" class="cp-v3-btn" id="btn-cp-v3-inline-text-cancel">Esc</button>
+          </div>
+        </div>
+
+        <!-- Floating Video Crop Confirm Bar -->
+        <div id="cp-v3-crop-bar">
+          <span id="lbl-cp-v3-crop-info" style="font-size:12px;font-weight:700;color:#a7f3d0;">Crop Region</span>
+          <button type="button" class="cp-v3-btn is-primary" id="btn-cp-v3-apply-crop">Apply Video Crop</button>
+          <button type="button" class="cp-v3-btn is-danger cp-v3-hidden" id="btn-cp-v3-reset-crop">Reset Crop</button>
+          <button type="button" class="cp-v3-btn" id="btn-cp-v3-cancel-crop">Cancel</button>
+        </div>
+
+        <!-- Busy Encoding Progress Overlay -->
+        <div id="cp-v3-busy-overlay" role="status" aria-live="polite">
+          <span id="lbl-cp-v3-busy-msg">Rendering media…</span>
+          <div class="cp-v3-busy-bar">
+            <div class="cp-v3-busy-fill" id="cp-v3-busy-fill"></div>
+          </div>
+          <button type="button" class="cp-v3-btn is-danger" id="btn-cp-v3-cancel-encode">Cancel Render</button>
+        </div>
+      </div>
+
+      <!-- 4. Video Timeline, Trim, Per-Shape Timing, Speed & Audio Deck -->
+      <div id="cp-v3-video-deck">
+        <div class="cp-v3-deck-row">
+          <button type="button" class="cp-v3-btn is-active" id="btn-cp-v3-vid-play" title="Play / Pause (Space)">Pause</button>
+          <span class="cp-v3-time-readout" id="lbl-cp-v3-vid-time">00:00.0 / 00:10.0</span>
+
+          <div class="cp-v3-scrub-wrap">
+            <span class="cp-v3-kicker">Playhead</span>
+            <input type="range" id="rng-cp-v3-seek" min="0" max="10" step="0.1" value="0" aria-label="Video playhead" />
+          </div>
+
+          <div class="cp-v3-row">
+            <span class="cp-v3-kicker">Speed</span>
+            <select id="sel-cp-v3-speed" class="cp-v3-select" aria-label="Playback speed">
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1.0x</option>
+              <option value="1.5">1.5x</option>
+              <option value="2">2.0x</option>
+              <option value="3">3.0x</option>
+            </select>
+            <button type="button" class="cp-v3-btn is-active" id="btn-cp-v3-audio" title="Toggle audio in preview and export">Audio On</button>
+            <button type="button" class="cp-v3-btn is-success" id="btn-cp-v3-copy-frame" title="Copy current annotated video frame as PNG">Copy Frame</button>
+            <button type="button" class="cp-v3-btn" id="btn-cp-v3-save-frame-shot" title="Save current annotated video frame directly into Side Panel Shots">Save Frame to Shots</button>
+          </div>
+        </div>
+
+        <div class="cp-v3-deck-row">
+          <div class="cp-v3-trim-group">
+            <span class="cp-v3-kicker" style="color:#93c5fd;">Trim In</span>
+            <input type="range" id="rng-cp-v3-start" min="0" max="10" step="0.1" value="0" aria-label="Trim start time" />
+            <span class="cp-v3-trim-val" id="lbl-cp-v3-start">0.0s</span>
+          </div>
+          <div class="cp-v3-trim-group">
+            <span class="cp-v3-kicker" style="color:#6ee7b7;">Trim Out</span>
+            <input type="range" id="rng-cp-v3-end" min="0" max="10" step="0.1" value="10" aria-label="Trim end time" />
+            <span class="cp-v3-trim-val" id="lbl-cp-v3-end">10.0s</span>
+          </div>
+        </div>
+
+        <!-- Optional Per-Shape Time Window Row -->
+        <div id="cp-v3-shape-timing">
+          <div class="cp-v3-row">
+            <span class="cp-v3-kicker" id="lbl-cp-v3-shape-timing">Selected annotation timing:</span>
+            <button type="button" class="cp-v3-btn is-active" id="btn-cp-v3-shape-full">Full Clip</button>
+            <button type="button" class="cp-v3-btn" id="btn-cp-v3-shape-range">Time Range</button>
+          </div>
+          <div class="cp-v3-row">
+            <label class="cp-v3-row" style="gap:4px;"><span>In (s)</span><input type="number" step="0.1" min="0" id="inp-cp-v3-shape-in" class="cp-v3-num-input" /></label>
+            <label class="cp-v3-row" style="gap:4px;"><span>Out (s)</span><input type="number" step="0.1" min="0.1" id="inp-cp-v3-shape-out" class="cp-v3-num-input" /></label>
+            <button type="button" class="cp-v3-btn" id="btn-cp-v3-shape-set-in" title="Set annotation start time to current playhead">Set In</button>
+            <button type="button" class="cp-v3-btn" id="btn-cp-v3-shape-set-out" title="Set annotation end time to current playhead">Set Out</button>
+            <button type="button" class="cp-v3-btn" id="btn-cp-v3-shape-plus3" title="Show annotation for 3 seconds starting at current playhead">+3s Window</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Footer: Format Selector, Quality Presets & Save / Export Actions -->
+      <div class="cp-v3-studio-bottom">
+        <div class="cp-v3-row">
+          <div class="cp-v3-row" id="cp-v3-format-bar"></div>
+          <select id="sel-cp-v3-preset" class="cp-v3-select" aria-label="Export quality preset"></select>
+          <span class="cp-v3-time-readout" id="lbl-cp-v3-est" style="min-width:auto;font-size:11.5px;color:#94a3b8;"></span>
+          <div id="cp-v3-gif-warn" class="cp-v3-gif-warn">
+            <span>Clip &gt; 20s GIF limit</span>
+            <button type="button" class="cp-v3-btn" id="btn-cp-v3-trim-20" style="min-height:24px;padding:2px 8px;font-size:11px;">Trim to 20s</button>
+          </div>
+        </div>
+
+        <div class="cp-v3-row">
+          <button type="button" class="cp-v3-btn" id="btn-cp-v3-copy-clip">Copy Frame (Ctrl+V)</button>
+          <button type="button" class="cp-v3-btn" id="btn-cp-v3-download">Download File</button>
+          <button type="button" class="cp-v3-btn" id="btn-cp-v3-overwrite" title="Replace the existing recording in LocalDb with the edited clip">Update Original</button>
+          <button type="button" class="cp-v3-btn is-primary" id="btn-cp-v3-save-copy">Save as New Copy</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="cp-v3-status-toast" class="cp-v3-status-toast" role="status" aria-live="polite"></div>
+
+  <script src="shared/v2-constants.js"></script>
+  <script src="shared/reward-styles.js"></script>
+  <script src="shared/reward-catalogue.js"></script>
+  <script src="shared/reward-controller.js"></script>
   <script src="modules/localDb.js"></script>
+  <script src="utils/gif-encoder.js"></script>
+  <script src="utils/video-converter.js"></script>
+  <script src="modules/videoStudio.js"></script>
   <script src="video-player.js"></script>
 </body>
 </html>

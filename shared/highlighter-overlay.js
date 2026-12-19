@@ -24,7 +24,8 @@
     trash: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>',
     undo: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
     censor: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
-    sticky: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z"/><path d="M15 3v6h6"/></svg>'
+    sticky: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z"/><path d="M15 3v6h6"/></svg>',
+    flip: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>'
   };
 
   const BLOCKED_SELECTOR = [
@@ -493,7 +494,7 @@
 
     /* 4. Quick-Stamp Toast */
     .stamp-toast {
-      position: relative; border-radius: 13px; padding: 6px 9px; overflow: hidden;
+      position: relative; border-radius: 13px; padding: 6px 9px; overflow: visible;
       opacity: 0; transform: translate3d(0, 4px, 0) scale(0.95);
       transition: opacity 90ms ease, transform 90ms ease;
     }
@@ -512,12 +513,25 @@
     }
     .stamp-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
     .stamp-btn.is-undo:hover { color: #fb7185; background: rgba(244,63,94,0.16); }
+    .stamp-progress-track {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+      border-radius: 0 0 13px 13px; overflow: hidden; pointer-events: none;
+    }
     .stamp-progress {
       position: absolute; left: 0; bottom: 0; height: 2px; width: 100%;
       background: var(--stamp-accent, #fbbf24);
       transform-origin: left center; transform: scaleX(1); opacity: 0.88;
     }
     .stamp-progress.is-running { transition: transform 3800ms linear; transform: scaleX(0); }
+    .stamp-caret {
+      position: absolute; width: 10px; height: 10px;
+      background: rgba(18, 22, 34, 0.94);
+      border-right: 1px solid rgba(255,255,255,0.14);
+      border-bottom: 1px solid rgba(255,255,255,0.14);
+      transform: translateX(-50%) rotate(45deg);
+      bottom: -5.5px; left: var(--caret-x, 50%); pointer-events: none;
+    }
+    .stamp-toast.is-below .stamp-caret { bottom: auto; top: -5.5px; transform: translateX(-50%) rotate(225deg); }
     .stamp-note-panel { width: 266px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.1); }
 
     /* Hover Note Preview */
@@ -565,6 +579,8 @@
       this.mode = 'pill';
       this.activeStampColor = 'amber';
       this.colorMeanings = { ...(PenaV2.DEFAULT_COLOR_MEANINGS || {}) };
+      this.sitePlacement = 'auto'; // 'auto' | 'below' | 'above'
+      this.lastPlacedBelow = false;
       this.draftTags = [];
       this.isOpen = false;
       this.isNoteOpen = false;
@@ -573,10 +589,15 @@
       this.autoFadeTimer = null;
       this.autoFadePaused = false;
       this.hoveredRecordId = null;
+      this.settleTimers = [];
+      this.selectionSettleTimer = null;
+      this._onStorageChangeBound = null;
+      this._onSelectionChangeBound = null;
 
       this._mountShadow();
       this._bindEvents();
       this._loadColorMeanings();
+      this._loadSitePlacement();
     }
 
     async _loadColorMeanings() {
@@ -585,8 +606,9 @@
           this.colorMeanings = await PenaV2.getColorMeanings();
         }
         if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
-          chrome.storage.onChanged.addListener((changes, area) => {
-            if (area === 'sync' && changes[PenaV2.COLOR_MEANINGS_KEY || 'exl_color_meanings']) {
+          this._onStorageChangeBound = (changes, area) => {
+            if (area !== 'sync') return;
+            if (changes[PenaV2.COLOR_MEANINGS_KEY || 'exl_color_meanings']) {
               this.colorMeanings = PenaV2.sanitizeColorMeanings
                 ? PenaV2.sanitizeColorMeanings(changes[PenaV2.COLOR_MEANINGS_KEY || 'exl_color_meanings'].newValue)
                 : { ...(PenaV2.DEFAULT_COLOR_MEANINGS || {}) };
@@ -595,9 +617,78 @@
                 this.popoverEl.firstElementChild?.classList.add('is-visible');
               }
             }
-          });
+            const placementKey = PenaV2.POPUP_SITE_PLACEMENT_KEY || 'exl_popup_site_placement';
+            if (changes[placementKey]) {
+              const host = PenaV2.normalizePlacementHostname
+                ? PenaV2.normalizePlacementHostname(window.location.hostname)
+                : (window.location.hostname || 'local-file').toLowerCase().replace(/^www\./, '');
+              const map = PenaV2.sanitizePopupSitePlacementMap
+                ? PenaV2.sanitizePopupSitePlacementMap(changes[placementKey].newValue)
+                : (changes[placementKey].newValue || {});
+              this.sitePlacement = map[host] || 'auto';
+              if (this.isOpen && (this.mode === 'pill' || this.mode === 'stamp')) {
+                this._syncFlipButtonState();
+                this.reposition();
+              }
+            }
+          };
+          chrome.storage.onChanged.addListener(this._onStorageChangeBound);
         }
       } catch (_) {}
+    }
+
+    async _loadSitePlacement() {
+      try {
+        if (typeof PenaV2.getPopupSitePlacement === 'function') {
+          this.sitePlacement = await PenaV2.getPopupSitePlacement(window.location.hostname);
+        }
+      } catch (_) {
+        this.sitePlacement = 'auto';
+      }
+    }
+
+    _placementButtonTitle() {
+      if (this.sitePlacement === 'below') {
+        return 'Pinned below selection on this site (Click to move above · Shift+Click for Auto)';
+      }
+      if (this.sitePlacement === 'above') {
+        return 'Pinned above selection on this site (Click to move below · Shift+Click for Auto)';
+      }
+      return this.lastPlacedBelow
+        ? 'Placement: Auto (flipped below to avoid site popup · Click to pin above)'
+        : 'Placement: Auto (Click to flip below selection on this site)';
+    }
+
+    _syncFlipButtonState() {
+      const btn = this.popoverEl?.querySelector('[data-action="flip-placement"]');
+      if (!btn) return;
+      btn.classList.toggle('is-active-mode', this.sitePlacement !== 'auto');
+      btn.title = this._placementButtonTitle();
+      btn.setAttribute('aria-pressed', String(this.sitePlacement !== 'auto'));
+    }
+
+    async _flipPlacement(shiftReset = false) {
+      if (!this.isOpen) return;
+      let nextPref;
+      if (shiftReset) {
+        nextPref = 'auto';
+      } else {
+        nextPref = this.lastPlacedBelow ? 'above' : 'below';
+      }
+      this.sitePlacement = nextPref;
+      try {
+        if (typeof PenaV2.savePopupSitePlacement === 'function') {
+          await PenaV2.savePopupSitePlacement(window.location.hostname, nextPref);
+        }
+      } catch (_) {}
+      this._syncFlipButtonState();
+      this.reposition();
+      if (this.onToast) {
+        const msg = nextPref === 'auto'
+          ? 'Selection bar: Auto-avoid site popups'
+          : (nextPref === 'below' ? 'Selection bar pinned below text on this site' : 'Selection bar pinned above text on this site');
+        this.onToast(msg);
+      }
     }
 
     setColorMeanings(map) {
@@ -733,7 +824,19 @@
         else if (act === 'delete' || act === 'undo') this._delete();
         else if (act === 'remove-tag') this._removeDraftTag(btn.dataset.tag);
         else if (act === 'compare-diff') this._compareChanges();
+        else if (act === 'flip-placement') this._flipPlacement(Boolean(e.shiftKey));
       });
+
+      this._onSelectionChangeBound = () => {
+        if (!this.isOpen || this.isNoteOpen || (this.mode !== 'pill' && this.mode !== 'stamp')) return;
+        clearTimeout(this.selectionSettleTimer);
+        this.selectionSettleTimer = setTimeout(() => {
+          if (!this.isOpen || this.isNoteOpen) return;
+          this.reposition();
+          this._repromoteTopLayerIfNeeded();
+        }, 90);
+      };
+      document.addEventListener('selectionchange', this._onSelectionChangeBound);
 
       this.popoverEl.addEventListener('keydown', (e) => {
         if (e.target.classList.contains('tag-input')) {
@@ -804,6 +907,7 @@
       this._showLayer(this.popoverEl);
       this.popoverEl.classList.toggle('is-rail-gliding', wasOpenInRail);
       this.reposition();
+      this._scheduleSettledChecks();
 
       requestAnimationFrame(() => {
         const rootEl = this.popoverEl.firstElementChild;
@@ -813,9 +917,32 @@
       });
     }
 
+    _clearSettledChecks() {
+      if (Array.isArray(this.settleTimers)) {
+        this.settleTimers.forEach((t) => clearTimeout(t));
+        this.settleTimers = [];
+      }
+      clearTimeout(this.selectionSettleTimer);
+      this.selectionSettleTimer = null;
+    }
+
+    _scheduleSettledChecks() {
+      this._clearSettledChecks();
+      if (this.mode !== 'pill' && this.mode !== 'stamp') return;
+      [90, 220].forEach((delay) => {
+        const t = setTimeout(() => {
+          if (!this.isOpen || !this.session || this.isNoteOpen) return;
+          this.reposition();
+          this._repromoteTopLayerIfNeeded();
+        }, delay);
+        this.settleTimers.push(t);
+      });
+    }
+
     hide(immediate = false) {
       clearTimeout(this.autoFadeTimer);
       clearTimeout(this.hideTimer);
+      this._clearSettledChecks();
       if (!this.isOpen && !immediate) return;
 
       this.isOpen = false;
@@ -839,6 +966,14 @@
     destroy() {
       this.hide(true);
       this.hideHoverNote();
+      if (this._onSelectionChangeBound) {
+        document.removeEventListener('selectionchange', this._onSelectionChangeBound);
+        this._onSelectionChangeBound = null;
+      }
+      if (this._onStorageChangeBound && typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+        try { chrome.storage.onChanged.removeListener(this._onStorageChangeBound); } catch (_) {}
+        this._onStorageChangeBound = null;
+      }
       if (this.host && this.host.isConnected) {
         this.host.remove();
       }
@@ -865,6 +1000,166 @@
         }
       } else {
         el.classList.add('is-hidden-fallback');
+      }
+    }
+
+    _repromoteTopLayerIfNeeded() {
+      if (!this.supportsTopLayer || !this.isOpen || !this.popoverEl) return;
+      try {
+        if (!this.popoverEl.matches(':popover-open')) return;
+        const activeInShadow = this.shadow?.activeElement;
+        if (activeInShadow && (activeInShadow.tagName === 'TEXTAREA' || activeInShadow.tagName === 'INPUT')) {
+          return;
+        }
+        const hostTopLayers = document.querySelectorAll(':popover-open, dialog[open]');
+        let hasExternalTopLayer = false;
+        for (let i = 0; i < hostTopLayers.length; i++) {
+          if (!this._isPenaElement(hostTopLayers[i])) {
+            hasExternalTopLayer = true;
+            break;
+          }
+        }
+        if (hasExternalTopLayer) {
+          this.popoverEl.hidePopover();
+          this.popoverEl.showPopover();
+        }
+      } catch (_) {}
+    }
+
+    _isPenaElement(el) {
+      if (!el || el.nodeType !== Node.ELEMENT_NODE) return false;
+      const id = el.id || '';
+      if (
+        id === 'pena-highlighter-overlay-host' ||
+        id === 'pena-floating-corner-host' ||
+        id === 'exl-hl-banner' ||
+        id === 'exl-annotation-modal' ||
+        id.startsWith('pena-')
+      ) {
+        return true;
+      }
+      if (el.dataset?.uiChrome === 'true') return true;
+      return Boolean(el.closest?.('#pena-highlighter-overlay-host, #pena-floating-corner-host, #exl-hl-banner, #exl-annotation-modal, [data-ui-chrome="true"]'));
+    }
+
+    _rectsIntersect(a, b, pad = 6) {
+      return (
+        a.left < b.right + pad &&
+        a.right > b.left - pad &&
+        a.top < b.bottom + pad &&
+        a.bottom > b.top - pad
+      );
+    }
+
+    _findFloatingObstacle(el, rangeAncestor, vw) {
+      let cur = el;
+      let depth = 0;
+      while (cur && cur !== document.body && cur !== document.documentElement && depth < 14) {
+        depth += 1;
+        if (this._isPenaElement(cur)) return null;
+        if (rangeAncestor && (cur === rangeAncestor || cur.contains(rangeAncestor))) {
+          return null;
+        }
+        let cs;
+        try {
+          cs = window.getComputedStyle(cur);
+        } catch (_) {
+          cur = cur.parentElement;
+          continue;
+        }
+        if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.05) {
+          cur = cur.parentElement;
+          continue;
+        }
+        const pos = cs.position;
+        let isTopLayer = false;
+        try {
+          isTopLayer = Boolean(cur.matches?.(':popover-open, dialog[open]'));
+        } catch (_) {}
+
+        if (isTopLayer || pos === 'fixed' || pos === 'absolute' || pos === 'sticky' || pos === '-webkit-sticky') {
+          const r = cur.getBoundingClientRect();
+          if (r.width >= 24 && r.height >= 18) {
+            if (r.width <= Math.min(620, vw * 0.88) && r.height <= 160) {
+              return { el: cur, rect: r, kind: 'popup' };
+            }
+            if ((pos === 'fixed' || pos === 'sticky' || pos === '-webkit-sticky') && r.top <= 16 && r.height <= 130 && r.width >= vw * 0.5) {
+              return { el: cur, rect: r, kind: 'header' };
+            }
+          }
+        }
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+
+    _detectSelectionCollision(candidateRect, range) {
+      try {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const rangeNode = range?.commonAncestorContainer;
+        const rangeAncestor = rangeNode
+          ? (rangeNode.nodeType === Node.ELEMENT_NODE ? rangeNode : rangeNode.parentElement)
+          : null;
+        const hits = new Map();
+
+        const consider = (obs) => {
+          if (!obs || !obs.el || !obs.rect) return;
+          if (!this._rectsIntersect(candidateRect, obs.rect, 6)) return;
+          if (!hits.has(obs.el)) hits.set(obs.el, obs);
+        };
+
+        // Pass 1: Sample points across candidate popover box via elementsFromPoint
+        if (typeof document.elementsFromPoint === 'function') {
+          const xs = [
+            candidateRect.left + 12,
+            candidateRect.left + candidateRect.width * 0.25,
+            candidateRect.left + candidateRect.width * 0.5,
+            candidateRect.left + candidateRect.width * 0.75,
+            candidateRect.right - 12
+          ];
+          const ys = [
+            candidateRect.top + candidateRect.height * 0.45,
+            candidateRect.bottom - 5
+          ];
+          for (let yi = 0; yi < ys.length; yi++) {
+            const py = clamp(ys[yi], 1, Math.max(1, vh - 2));
+            for (let xi = 0; xi < xs.length; xi++) {
+              const px = clamp(xs[xi], 1, Math.max(1, vw - 2));
+              const stack = document.elementsFromPoint(px, py) || [];
+              for (let si = 0; si < Math.min(stack.length, 6); si++) {
+                const node = stack[si];
+                if (this._isPenaElement(node)) continue;
+                const obs = this._findFloatingObstacle(node, rangeAncestor, vw);
+                if (obs) {
+                  consider(obs);
+                  break;
+                }
+              }
+            }
+          }
+        }
+
+        // Pass 2: Explicit Top-Layer & semantic selection toolbar scan (handles pointer-events:none wrappers)
+        const selector = ':popover-open, dialog[open], [role="toolbar"], [role="menu"], [data-testid*="popover" i], [data-testid*="toolbar" i], [class*="highlightMenu" i], [class*="selection-popover" i]';
+        const specialNodes = document.querySelectorAll(selector);
+        for (let i = 0; i < specialNodes.length; i++) {
+          const el = specialNodes[i];
+          if (this._isPenaElement(el)) continue;
+          const obs = this._findFloatingObstacle(el, rangeAncestor, vw);
+          if (obs) consider(obs);
+        }
+
+        if (hits.size === 0) return null;
+        let best = null;
+        for (const obs of hits.values()) {
+          if (!best || (obs.kind === 'popup' && best.kind !== 'popup')) {
+            best = obs;
+          }
+        }
+        return best;
+      } catch (_) {
+        return null;
       }
     }
 
@@ -1006,6 +1301,7 @@
               <button type="button" class="icon-btn ${this.isNoteOpen ? 'is-active' : ''}" data-action="toggle-note" title="Add/Edit Note & Tags">${ICONS.note}${(hasNote || recTags.length) ? '<span class="note-dot"></span>' : ''}</button>
               ${hasNote ? `<button type="button" class="icon-btn" data-action="to-sticky" title="Create Sticky Note from this highlight note">${ICONS.sticky}</button>` : ''}
               <button type="button" class="icon-btn" data-action="copy" title="Copy">${ICONS.copy}</button>
+              <button type="button" class="icon-btn ${this.sitePlacement !== 'auto' ? 'is-active-mode' : ''}" data-action="flip-placement" aria-label="Flip selection bar above or below text" aria-pressed="${this.sitePlacement !== 'auto'}" title="${this._esc(this._placementButtonTitle())}">${ICONS.flip}</button>
               ${isEdit ? `<button type="button" class="icon-btn is-danger" data-action="delete" title="Delete">${ICONS.trash}</button>` : ''}
             </div>
             ${isCensor ? this._censorBarHTML(censorMode) : ''}
@@ -1072,11 +1368,13 @@
               <button type="button" class="stamp-btn" data-action="toggle-note">${ICONS.note}<span>${hasNote ? 'Note' : '+ Note'}</span></button>
               ${hasNote ? `<button type="button" class="icon-btn" data-action="to-sticky" title="Create Sticky Note from this highlight note">${ICONS.sticky}</button>` : ''}
               <button type="button" class="stamp-btn is-undo" data-action="undo">${ICONS.undo}<span>Undo</span></button>
+              <button type="button" class="icon-btn ${this.sitePlacement !== 'auto' ? 'is-active-mode' : ''}" data-action="flip-placement" aria-label="Flip selection bar above or below text" aria-pressed="${this.sitePlacement !== 'auto'}" title="${this._esc(this._placementButtonTitle())}">${ICONS.flip}</button>
             </div>
             ${isCensor ? this._censorBarHTML(censorMode) : ''}
             ${driftHtml}
             ${this.isNoteOpen ? `<div class="stamp-note-panel">${this._noteHTML(activeColorKey, noteText, isEdit, this.draftTags)}</div>` : ''}
-            <div class="stamp-progress"></div>
+            <div class="stamp-progress-track"><div class="stamp-progress"></div></div>
+            <div class="stamp-caret"></div>
           </div>
         `;
       }
@@ -1108,18 +1406,67 @@
       const pad = 12;
 
       if (this.mode === 'pill' || this.mode === 'stamp') {
-        const gap = 11;
-        const below = first.top - ph - gap < 14;
+        const aboveGap = 11;
+        const belowGap = 12;
+        const aboveX = clamp(first.left + first.width / 2 - pw / 2, pad, Math.max(pad, vw - pw - pad));
+        const aboveY = first.top - ph - aboveGap;
+        const belowX = clamp(last.left + last.width / 2 - pw / 2, pad, Math.max(pad, vw - pw - pad));
+        const belowY = last.bottom + belowGap;
+
+        const fitsAbove = aboveY >= 14;
+        const fitsBelow = belowY + ph <= vh - 14;
+        const aboveRect = { left: aboveX, top: aboveY, right: aboveX + pw, bottom: aboveY + ph, width: pw, height: ph };
+        const belowRect = { left: belowX, top: belowY, right: belowX + pw, bottom: belowY + ph, width: pw, height: ph };
+
+        const aboveObstacle = this._detectSelectionCollision(aboveRect, this.session.range);
+        const belowObstacle = this._detectSelectionCollision(belowRect, this.session.range);
+
+        let below = !fitsAbove;
+        let x = below ? belowX : aboveX;
+        let y = below ? belowY : aboveY;
+
+        if (this.sitePlacement === 'below') {
+          below = fitsBelow || !fitsAbove;
+          x = below ? belowX : aboveX;
+          y = below ? belowY : aboveY;
+        } else if (this.sitePlacement === 'above') {
+          below = !fitsAbove && fitsBelow;
+          x = below ? belowX : aboveX;
+          y = below ? belowY : aboveY;
+        } else {
+          // Auto Smart Coexistence: flip below whenever a native selection toolbar or sticky header occupies above
+          if (!below && aboveObstacle) {
+            if (fitsBelow && (!belowObstacle || aboveObstacle.kind === 'popup')) {
+              below = true;
+              x = belowX;
+              y = belowY;
+            } else {
+              // Cannot fit cleanly below: lift clear above the colliding native popup
+              y = Math.max(pad, aboveObstacle.rect.top - ph - 10);
+            }
+          }
+          // If placed below and another obstacle sits directly underneath, shift cleanly past it
+          if (below && belowObstacle) {
+            if (fitsAbove && !aboveObstacle) {
+              below = false;
+              x = aboveX;
+              y = aboveY;
+            } else if (belowObstacle.rect.bottom + 10 + ph <= vh - 14) {
+              y = belowObstacle.rect.bottom + 10;
+            }
+          }
+        }
+
         const anchor = below ? last : first;
-        const x = clamp(anchor.left + anchor.width / 2 - pw / 2, pad, Math.max(pad, vw - pw - pad));
-        const y = clamp(below ? anchor.bottom + gap : anchor.top - ph - gap, pad, Math.max(pad, vh - ph - 20));
+        y = clamp(y, pad, Math.max(pad, vh - ph - 14));
+        this.lastPlacedBelow = below;
+        this.popoverEl.dataset.placement = below ? 'below' : 'above';
         this.popoverEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
 
-        if (this.mode === 'pill') {
-          rootEl.classList.toggle('is-below', below);
-          const caretPx = clamp(anchor.left + anchor.width / 2 - x, 18, pw - 18);
-          rootEl.style.setProperty('--caret-x', `${caretPx.toFixed(1)}px`);
-        }
+        rootEl.classList.toggle('is-below', below);
+        const caretPx = clamp(anchor.left + anchor.width / 2 - x, 18, pw - 18);
+        rootEl.style.setProperty('--caret-x', `${caretPx.toFixed(1)}px`);
+        this._syncFlipButtonState();
       } else if (this.mode === 'radial') {
         const cx = this.session.pointer ? this.session.pointer.x : (last.left + last.width / 2);
         const cy = this.session.pointer ? this.session.pointer.y : (last.top + last.height / 2);

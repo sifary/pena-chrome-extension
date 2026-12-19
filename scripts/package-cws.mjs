@@ -33,6 +33,7 @@ const EXCLUDED_FILES = new Set([
   'explaination.md',
   'fixes.md',
   'privacy-policy.html',
+  'screenshots_and_screenrecording.html',
   'package.json',
   'package-lock.json',
   '.DS_Store',
@@ -205,10 +206,19 @@ function main() {
   else pass('No dev key in manifest.json');
 
   const cspExt = manifest.content_security_policy?.extension_pages || '';
-  if (!cspExt.includes("script-src 'self'") || !cspExt.includes("object-src 'self'")) {
-    fail(`Missing strict content_security_policy.extension_pages in manifest.json: "${cspExt}"`);
+  const requiredCspTokens = [
+    "script-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "connect-src 'self' data: blob:",
+    "form-action 'none'",
+    "frame-ancestors 'none'"
+  ];
+  const missingCspTokens = requiredCspTokens.filter((tok) => !cspExt.includes(tok));
+  if (missingCspTokens.length > 0) {
+    fail(`Missing strict content_security_policy.extension_pages directives (${missingCspTokens.join(', ')}) in manifest.json: "${cspExt}"`);
   } else {
-    pass('Explicit strict MV3 content_security_policy verified');
+    pass('Explicit strict outbound-blocked MV3 content_security_policy verified');
   }
 
   const warEntries = manifest.web_accessible_resources || [];
@@ -284,6 +294,7 @@ function main() {
   const contentScriptSet = new Set((manifest.content_scripts || []).flatMap((cs) => cs.js || []));
   let cspOk = true;
   let remoteOk = true;
+  let zeroFetchOk = true;
   let syntaxOk = true;
   let mainWorldOk = true;
   let staleCopyOk = true;
@@ -319,6 +330,13 @@ function main() {
         fail(`Dynamic code execution (eval/new Function) detected in ${rel}`);
         cspOk = false;
       }
+      if (rel.endsWith('.js')) {
+        const codeOnly = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+        if (/\bfetch\s*\(/.test(codeOnly)) {
+          fail(`Raw fetch() call detected in packaged first-party script: ${rel}`);
+          zeroFetchOk = false;
+        }
+      }
       if (contentScriptSet.has(rel) && /createElement\s*\(\s*['"]script['"]\s*\)/.test(src) && /new\s+Blob|createObjectURL|\bimport\s*\(/.test(src)) {
         fail(`Dynamic Main-World script injection detected in content script: ${rel}`);
         mainWorldOk = false;
@@ -346,6 +364,7 @@ function main() {
   if (mainWorldOk) pass('Zero Main-World dynamic Blob <script> injections in content scripts');
   if (staleCopyOk) pass('Zero stale cloud backup claims in packaged HTML pages');
   if (remoteOk) pass('Zero remote CDN scripts or legacy cloud URLs in packaged files');
+  if (zeroFetchOk) pass('Zero raw fetch() calls in packaged first-party JS files');
   if (syntaxOk) pass('All packaged first-party JS files passed node --check');
 
   if (process.exitCode && process.exitCode !== 0) {

@@ -1116,7 +1116,7 @@ const ExportImport = (function () {
     return parts.length ? `Imported ${parts.join(', ')}!` : 'Workspace backup imported!';
   }
 
-  async function handleImport(file, { silent = false } = {}) {
+  async function handleImport(file, { silent = true } = {}) {
     const text = await file.text();
     const type = (file.name.split('.').pop() || '').toLowerCase();
 
@@ -1125,8 +1125,7 @@ const ExportImport = (function () {
         const parsed = JSON.parse(text);
         const res = await importJSONPayload(parsed);
         const message = formatImportSummary(res.counts);
-        if (!silent) alert(message);
-        return { success: true, message, counts: res.counts };
+        return { success: true, message, counts: res.counts, silent };
       }
 
       let importedNotesMap = {};
@@ -1138,20 +1137,17 @@ const ExportImport = (function () {
         importedNotesMap = parseText(text);
       } else {
         const msg = 'Unsupported file type. Use .json, .md, .txt, or .xml.';
-        if (!silent) alert(msg);
-        return { success: false, message: msg };
+        return { success: false, message: msg, silent };
       }
 
       await mergeData(importedNotesMap);
       const notesCount = Object.values(importedNotesMap).reduce((s, arr) => s + (Array.isArray(arr) ? arr.length : 0), 0);
       const message = formatImportSummary({ notes: notesCount });
-      if (!silent) alert(message);
-      return { success: true, message, counts: { notes: notesCount } };
+      return { success: true, message, counts: { notes: notesCount }, silent };
     } catch (e) {
       console.error('[ExportImport] Import failed:', e);
       const msg = 'Failed to import file: ' + (e?.message || 'Invalid format');
-      if (!silent) alert(msg);
-      return { success: false, message: msg };
+      return { success: false, message: msg, silent };
     }
   }
 

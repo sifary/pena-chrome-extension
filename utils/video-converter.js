@@ -78,6 +78,21 @@
     return '';
   }
 
+  function pickSupportedWebmMime(hasAudio = true) {
+    if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+      return 'video/webm';
+    }
+    const candidates = hasAudio
+      ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+      : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    for (const mime of candidates) {
+      try {
+        if (MediaRecorder.isTypeSupported(mime)) return mime;
+      } catch (_) {}
+    }
+    return 'video/webm';
+  }
+
   function isMp4ExportSupported() {
     return Boolean(pickSupportedMp4Mime());
   }
@@ -136,13 +151,24 @@
         // Workaround for Chrome WebM blobs reporting Infinity duration initially
         if (!Number.isFinite(video.duration) || video.duration <= 0) {
           await new Promise((res) => {
-            const onSeeked = () => {
+            let settled = false;
+            const finish = () => {
+              if (settled) return;
+              settled = true;
               video.removeEventListener('seeked', onSeeked);
-              video.currentTime = 0;
+              video.removeEventListener('timeupdate', onSeeked);
+              try { video.currentTime = 0; } catch (_) {}
               setTimeout(res, 60);
             };
+            const onSeeked = () => {
+              if (Number.isFinite(video.duration) && video.duration > 0) {
+                finish();
+              }
+            };
             video.addEventListener('seeked', onSeeked);
-            try { video.currentTime = 1e6; } catch (_) { res(); }
+            video.addEventListener('timeupdate', onSeeked);
+            setTimeout(finish, 900);
+            try { video.currentTime = 1e6; } catch (_) { finish(); }
           });
         }
         resolve({ video, url });
@@ -348,7 +374,12 @@
     MP4_PRESETS,
     GIF_PRESETS,
     getPresets,
+    pickSupportedMp4Mime,
+    pickSupportedWebmMime,
     isMp4ExportSupported,
+    computeScaledSize,
+    loadVideoMetadata,
+    seekVideo,
     estimateSizeBytes,
     formatEstimatedSize,
     convertToMp4,

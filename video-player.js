@@ -1,7 +1,7 @@
 /**
- * Pena Fullscreen Video Player Tab
+ * Pena Fullscreen Video Player & Video Studio Host Tab
  * Loads recording Blob directly from extension-origin LocalDb (IndexedDB)
- * so playback stays alive independently of Side Panel lifecycle.
+ * so playback and Video Studio (#cp-v3-studio-modal) run with zero IPC overhead.
  */
 (function () {
   'use strict';
@@ -28,24 +28,90 @@
   document.addEventListener('DOMContentLoaded', async () => {
     const params = new URLSearchParams(window.location.search);
     const recordingId = params.get('id');
+    const autoStudio = params.get('studio') === '1' || params.get('studio') === 'true';
+
     const titleEl = document.getElementById('vp-title');
     const metaEl = document.getElementById('vp-meta');
     const stageEl = document.getElementById('vp-stage');
     const statusEl = document.getElementById('vp-status');
     const dlBtn = document.getElementById('vp-download-native');
     const dlFmtEl = document.getElementById('vp-native-fmt');
+    const studioBtn = document.getElementById('vp-open-studio');
 
     if (!recordingId) {
       statusEl.textContent = 'No recording ID provided.';
       return;
     }
 
+    let currentObjectUrl = null;
+    let currentBlob = null;
+    let currentMeta = null;
+    let currentStorageKey = null;
+    let playerVideo = null;
+
+    function revokeCurrentUrl() {
+      if (currentObjectUrl) {
+        try { URL.revokeObjectURL(currentObjectUrl); } catch (_) {}
+        currentObjectUrl = null;
+      }
+    }
+
+    function renderPlayerSurface(meta, blob) {
+      revokeCurrentUrl();
+      currentMeta = meta || {};
+      currentBlob = blob;
+
+      const ext = (currentMeta.fileExt || (currentMeta.mimeType?.includes('mp4') ? 'mp4' : 'webm')).toLowerCase();
+      const displayTitle = (currentMeta.title && currentMeta.title.trim()) || `Recording (${recordingId})`;
+      document.title = `${displayTitle} — Pena Video Player`;
+      titleEl.textContent = displayTitle;
+      metaEl.textContent = [
+        currentMeta.timestamp ? new Date(currentMeta.timestamp).toLocaleString() : '',
+        currentMeta.durationMs ? formatDuration(currentMeta.durationMs) : '',
+        formatSize(currentMeta.sizeBytes || blob.size),
+        ext.toUpperCase()
+      ].filter(Boolean).join(' · ');
+
+      currentObjectUrl = URL.createObjectURL(blob);
+      const video = document.createElement('video');
+      video.className = 'vp-video';
+      video.src = currentObjectUrl;
+      video.controls = true;
+      video.autoplay = !autoStudio;
+      video.playsInline = true;
+      playerVideo = video;
+
+      stageEl.innerHTML = '';
+      stageEl.appendChild(video);
+
+      dlFmtEl.textContent = ext.toUpperCase();
+      dlBtn.classList.remove('hidden');
+      dlBtn.title = `Download as ${ext.toUpperCase()}`;
+      if (studioBtn) {
+        studioBtn.classList.remove('hidden');
+      }
+    }
+
+    async function launchStudio() {
+      if (!currentBlob || typeof PenaVideoStudio === 'undefined') return;
+      try { playerVideo?.pause(); } catch (_) {}
+      await PenaVideoStudio.open({
+        id: recordingId,
+        storageKey: currentStorageKey,
+        meta: currentMeta,
+        blob: currentBlob,
+        onRecordingUpdated: (updatedMeta, updatedBlob) => {
+          renderPlayerSurface(updatedMeta, updatedBlob);
+        }
+      });
+    }
+
     try {
       const all = await chrome.storage.local.get(null);
-      let meta = null;
       for (const [key, val] of Object.entries(all || {})) {
         if (key.startsWith('exl_recordings_v1_') && val && val.id === recordingId) {
-          meta = val;
+          currentMeta = val;
+          currentStorageKey = key;
           break;
         }
       }
@@ -55,13 +121,16 @@
         const rec = await LocalDb.getRecordingBlob(recordingId).catch(() => null);
         if (rec && rec.blob instanceof Blob) {
           blob = rec.blob;
-          if (!meta) meta = rec;
+          if (!currentMeta) currentMeta = rec;
         }
       }
 
-      if (!blob && meta?.dataUrl) {
-        const res = await fetch(meta.dataUrl);
-        blob = await res.blob();
+      if (!blob && currentMeta?.dataUrl) {
+        try {
+          blob = PenaV2.dataUrlToBlob(currentMeta.dataUrl, /^(video\/|audio\/|application\/octet-stream$)/i);
+        } catch (err) {
+          console.warn('[VideoPlayer] Invalid legacy recording dataUrl rejected:', err?.message);
+        }
       }
 
       if (!blob) {
@@ -69,41 +138,27 @@
         return;
       }
 
-      const ext = (meta?.fileExt || (meta?.mimeType?.includes('mp4') ? 'mp4' : 'webm')).toLowerCase();
-      const displayTitle = (meta?.title && meta.title.trim()) || `Recording (${recordingId})`;
-      document.title = `${displayTitle} — Pena Video Player`;
-      titleEl.textContent = displayTitle;
-      metaEl.textContent = [
-        meta?.timestamp ? new Date(meta.timestamp).toLocaleString() : '',
-        meta?.durationMs ? formatDuration(meta.durationMs) : '',
-        formatSize(meta?.sizeBytes || blob.size),
-        ext.toUpperCase()
-      ].filter(Boolean).join(' · ');
+      renderPlayerSurface(currentMeta, blob);
 
-      const objectUrl = URL.createObjectURL(blob);
-      const video = document.createElement('video');
-      video.className = 'vp-video';
-      video.src = objectUrl;
-      video.controls = true;
-      video.autoplay = true;
-      video.playsInline = true;
-
-      stageEl.innerHTML = '';
-      stageEl.appendChild(video);
-
-      dlFmtEl.textContent = ext.toUpperCase();
-      dlBtn.classList.remove('hidden');
-      dlBtn.title = `Download as ${ext.toUpperCase()}`;
       dlBtn.addEventListener('click', () => {
+        if (!currentObjectUrl) return;
+        const ext = (currentMeta?.fileExt || (currentMeta?.mimeType?.includes('mp4') ? 'mp4' : 'webm')).toLowerCase();
+        const displayTitle = (currentMeta?.title && currentMeta.title.trim()) || recordingId;
         const a = document.createElement('a');
-        a.href = objectUrl;
+        a.href = currentObjectUrl;
         a.download = `${sanitizeName(displayTitle, recordingId)}.${ext}`;
         a.click();
       });
 
-      window.addEventListener('beforeunload', () => {
-        try { URL.revokeObjectURL(objectUrl); } catch (_) {}
+      studioBtn?.addEventListener('click', () => {
+        launchStudio();
       });
+
+      if (autoStudio) {
+        await launchStudio();
+      }
+
+      window.addEventListener('beforeunload', revokeCurrentUrl);
     } catch (err) {
       statusEl.textContent = `Failed to load recording: ${err?.message || 'Unknown error'}`;
     }

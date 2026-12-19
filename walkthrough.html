@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pena Interactive Walkthrough &amp; QA Test-Drive (v1.0.2)</title>
+  <title>Pena Interactive Walkthrough &amp; QA Test-Drive (v1.1.1)</title>
   <style>
     :root {
       --bg: #f4f6fb;
@@ -773,7 +773,7 @@
     <div class="brand">
       <img id="wt-brand-logo" class="brand-logo" src="icons/icon-48.png" alt="Pena Logo" />
       <span>Pena Interactive Walkthrough</span>
-      <span class="version-pill">v1.1.0</span>
+      <span class="version-pill">v1.1.1</span>
     </div>
     <div class="topbar-controls">
       <div class="progress-chip">
@@ -859,14 +859,20 @@
               Token <code>sk-pena-demo-9941-alpha</code> &middot; Account ID <code>ACC-77482-PRIV</code> &middot;
               Contact <code>alex.mercer@example.test</code>
             </div>
+            <div style="margin-top:12px;padding:12px 14px;border-radius:10px;background:#ffffff;color:#222222;border:1px solid #d1d5db;font-size:13.5px;line-height:1.55;">
+              <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#4f46e5;margin-bottom:4px;">Hybrid Surface Check (Gmail-Style White Card inside Dark Shell)</div>
+              <p style="margin:0;color:#222222;">
+                Highlight this black sentence or <a href="#station-1" style="color:#1155cc;text-decoration:underline;">this blue email link</a> inside a solid white card while the outer page is dark: Pena automatically detects the local white surface and keeps dark ink crisp instead of turning text white.
+              </p>
+            </div>
           </div>
 
           <ul class="step-list">
             <li class="step-item">
               <input type="checkbox" id="s1-1" data-step="s1-1" />
               <label for="s1-1">
-                <strong>Highlight &amp; edit an inline note</strong>
-                <span>Select a phrase above, pick a swatch in Popup Bar v2 or the Top Banner, click the highlight to add a note, and verify it appears inside the Side Panel <em>Highlights</em> tab with a swatch dot &amp; vibrant left border.</span>
+                <strong>Highlight, edit an inline note &amp; test Smart Coexistence flip</strong>
+                <span>Select a phrase above, pick a swatch in Popup Bar v2 or the Top Banner, try the <code>&#8645;</code> Flip icon to remember above/below placement per site (avoids native popups on Medium/Substack), click the highlight to add a note, and verify it appears inside the Side Panel <em>Highlights</em> tab.</span>
               </label>
             </li>
             <li class="step-item">
@@ -1097,8 +1103,8 @@
         <div class="station-header">
           <div>
             <div class="station-kicker">Station 04</div>
-            <h2>Screen Recording, MP4 / GIF Export &amp; Video Player</h2>
-            <p class="station-subtitle">Record this live animated stage, play inline or fullscreen in a dedicated tab, and export WebM, MP4, or GIF.</p>
+            <h2>Screen Recording, Video Studio &amp; MP4 / GIF / Storyboard Export</h2>
+            <p class="station-subtitle">Record this live animated stage, edit in Video Studio (trim, crop, live PII blur, time-windowed annotations), and export WebM, MP4, GIF, or Motion-JPEG Storyboards.</p>
           </div>
           <span class="status-badge" data-status="s4">Not Started</span>
         </div>
@@ -1131,15 +1137,15 @@
             <li class="step-item">
               <input type="checkbox" id="s4-2" data-step="s4-2" />
               <label for="s4-2">
-                <strong>Play inline &amp; launch fullscreen tab player</strong>
-                <span>Click Play inside the Side Panel <em>Videos</em> card, then click the fullscreen expand icon to open the recording inside Pena's dedicated <code>video-player.html</code> tab.</span>
+                <strong>Play inline &amp; launch Video Studio (#cp-v3-studio-modal)</strong>
+                <span>Click Play inside the Side Panel <em>Videos</em> card (or fullscreen to open <code>video-player.html</code>), then click <em>Edit in Studio</em> to trim, crop, adjust speed, toggle audio, add arrows/inline text/callouts or live Blur PII, and set per-shape In/Out time windows.</span>
               </label>
             </li>
             <li class="step-item">
               <input type="checkbox" id="s4-3" data-step="s4-3" />
               <label for="s4-3">
-                <strong>Download as WebM or convert to MP4</strong>
-                <span>Verify the raw button shows <code>WEBM</code>, then expand MP4 export to pick Low / Normal / High resolution, check the estimated file size, and download an <code>.mp4</code>.</span>
+                <strong>Save Edited Copy, Snap Frame or Motion-JPEG Storyboard to Shots</strong>
+                <span>Click <em>Save Frame to Shots</em> or switch format to <em>Motion Strip (JPG)</em> to save a 6-frame annotated storyboard directly into Side Panel <em>Shots</em>, and verify <em>Save as New Copy</em> vs <em>Update Original</em> on WebM/MP4 exports.</span>
               </label>
             </li>
             <li class="step-item">

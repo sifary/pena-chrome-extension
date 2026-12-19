@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pena — Highlighter, Notes &amp; Web Capture (v1.1.0)</title>
+  <!-- Google Search Console URL-prefix verification: paste your google-site-verification meta tag below -->
+  <title>Pena — Highlighter, Notes &amp; Web Capture (v1.1.1)</title>
   <link rel="icon" type="image/png" href="./icons/icon-48.png" />
   <style>
     :root {
@@ -120,7 +121,7 @@
       <div class="brand">
         <img src="./icons/icon-48.png" alt="Pena Logo" width="32" height="32" />
         <span>Pena</span>
-        <span class="ver-pill">v1.1.0 · 100% Local</span>
+        <span class="ver-pill">v1.1.1 · 100% Local</span>
       </div>
       <nav class="nav-links" aria-label="Main navigation">
         <a href="#features">Features</a>
@@ -151,8 +152,8 @@
       <p class="section-sub">Open the Live Interactive Walkthrough above with Pena installed to test every feature directly on real web controls.</p>
       <div class="cards-grid">
         <article class="card">
-          <h3>🖍️ Resilient Highlights, #Tags &amp; Blur Censor</h3>
-          <p>Highlight across complex tags with 4-tier auto re-anchoring, 6 customizable <strong>Color Meanings</strong>, <strong>#tags</strong>, and <strong>Layers</strong>. Mask sensitive text with <strong>Blur</strong>, <strong>Solid</strong>, or <strong>Match BG</strong>.</p>
+          <h3>🖍️ Resilient Highlights, Smart Coexistence &amp; Blur Censor</h3>
+          <p>Highlight across complex formatting with 4-tier auto re-anchoring, 6 customizable <strong>Color Meanings</strong>, <strong>#tags</strong>, and <strong>Layers</strong>. Auto-flips cleanly below Medium/Substack/Notion selection toolbars (with per-site <code>⇅</code> toggle) and masks sensitive text with <strong>Blur</strong>, <strong>Solid</strong>, or <strong>Match BG</strong>.</p>
         </article>
         <article class="card">
           <h3>📖 Offline Reader View &amp; Version Diffs</h3>
@@ -163,8 +164,8 @@
           <p>Pin Sticky Notes to the page or scrollable panes, jot <strong>Page Summary Notes</strong>, revisit highlights with zero-AI <strong>Daily Recap</strong>, and export to JSON, Markdown, CSV, or Archival HTML.</p>
         </article>
         <article class="card">
-          <h3>📸 Screenshot Studio &amp; WEBM/MP4/GIF</h3>
-          <p>Capture Area, Screen, Scrollable Area, Full Page, or lazy-scroll Force Full Page. Annotate with live <code>°</code>/<code>px</code> sliders for <strong>Highlight</strong> and <strong>Redact</strong> (Pixelate, Blur, Solid), or record active tabs.</p>
+          <h3>📸 Screenshot &amp; Video Editing Studios</h3>
+          <p>Capture Area, Screen, Scrollable Area, Full Page, or lazy-scroll Force Full Page and annotate with live <code>°</code>/<code>px</code> Highlight &amp; Redact tools. Record active tabs and open Pena's <strong>Video Studio</strong> to trim, crop, adjust speed, apply timed PII blur/redaction &amp; callouts, and export WebM, MP4, GIF, or Storyboard locally.</p>
         </article>
         <article class="card">
           <h3>✒️ Unicode Text Formatter Anywhere</h3>
@@ -212,7 +213,7 @@
       </p>
       <ul>
         <li><strong>Why Chrome shows it:</strong> Enhanced Safe Browsing automatically requires a few months of clean publisher account history on the Chrome Web Store before marking a developer account as established — even for compliant open-source extensions.</li>
-        <li><strong>Strict Manifest V3 Security:</strong> Pena bundles every script locally with strict CSP (<code>script-src 'self'; object-src 'self';</code>), zero remote code or <code>eval()</code>, zero telemetry/analytics, zero dynamic Main-World script injection, and anti-fingerprinting dynamic asset URLs.</li>
+        <li><strong>Strict Manifest V3 Security &amp; Zero Outbound Network:</strong> Pena bundles every script locally with strict CSP (<code>script-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'self' data: blob:; form-action 'none'; frame-ancestors 'none';</code>), zero remote code or <code>eval()</code>, zero telemetry/analytics, zero dynamic Main-World script injection, and anti-fingerprinting dynamic asset URLs.</li>
         <li><strong>100% Local Data:</strong> Your highlights, notes, bookmarks, screenshots, and tab recordings stay inside your own browser storage and IndexedDB, with full local JSON/MD/TXT/XML export anytime.</li>
       </ul>
     </section>

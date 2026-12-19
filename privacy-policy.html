@@ -82,7 +82,7 @@
   </head>
   <body>
     <h1>Privacy Policy</h1>
-    <p class="meta">Pena — Highlighter, Notes &amp; Web Capture (v1.1.0) &middot; Last updated: December 7, 2026</p>
+    <p class="meta">Pena — Highlighter, Notes &amp; Web Capture (v1.1.1) &middot; Last updated: December 8, 2026</p>
 
     <div class="section">
       <p>
@@ -123,10 +123,18 @@
         Excluded Domains list. Snapshots never leave your device unless you explicitly export them.
       </li>
       <li>
-        <strong>Screenshots &amp; Tab Recordings:</strong>
-        Captured screenshots, annotated images, recorded video clips, and converted
-        MP4/GIF files are processed and stored strictly locally in your browser. They
-        are never uploaded to any external server.
+        <strong>Screenshots &amp; Video Studio Recordings:</strong>
+        Captured screenshots, annotated images, recorded video clips, Video Studio edits
+        (trims, crops, timed overlays, and PII blur/redactions), and exported
+        WebM/MP4/GIF/Storyboard files are processed and stored strictly locally in your browser.
+        They are never uploaded to any external server.
+      </li>
+      <li>
+        <strong>Optional On-Device Note Assistant (Chrome Built-in AI):</strong>
+        When your Chrome browser explicitly supports Chrome's local on-device <code>LanguageModel</code> API,
+        optional note-rewriting helpers appear inside the Side Panel note editor and run 100% locally on
+        your device. Pena never sends your notes to external cloud AI services, and these controls stay
+        hidden on browsers without local built-in model support.
       </li>
       <li>
         <strong>World Clock &amp; Timezone Lists:</strong>
@@ -202,9 +210,10 @@
     </p>
     <ul>
       <li>
-        <strong>Strict Manifest V3 Content Security Policy:</strong> Extension pages
-        enforce <code>script-src 'self'; object-src 'self';</code> with zero remote code execution,
-        zero inline scripts, zero <code>eval()</code>, and zero external analytics or CDN scripts.
+        <strong>Strict Manifest V3 Content Security Policy (Zero Outbound Connections):</strong> Extension pages
+        enforce <code>script-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'self' data: blob:; form-action 'none'; frame-ancestors 'none';</code>
+        with zero remote code execution, zero inline scripts, zero <code>eval()</code>, zero external network requests,
+        and zero analytics or CDN scripts.
       </li>
       <li>
         <strong>Isolated Execution &amp; Anti-Fingerprinting:</strong> Content scripts run

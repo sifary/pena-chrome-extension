@@ -75,18 +75,48 @@ const Highlighter = (function() {
   let globalCensorLock = false;
   let mismatchPrompt = null;
   let tmPolarityListener = null;
+  let tmSurfacesListener = null;
+  let hostThemeObserver = null;
+  let hostThemeRefreshTimer = null;
 
-  function detectPolarityNow() {
+  const LIGHT_INK_RGB = { r: 248, g: 250, b: 252, a: 1 };
+  const DARK_INK_RGB = { r: 15, g: 23, b: 42, a: 1 };
+  const DARK_FALLBACK_BG = { r: 18, g: 21, b: 30, a: 1 };
+
+  function isFilterThemeActive() {
+    return typeof document !== 'undefined' && Boolean(document.documentElement?.hasAttribute('data-tm-filter'));
+  }
+
+  function sampleLocalSurface(contextEl = null) {
+    const ignoreFilterRoot = isFilterThemeActive();
+    if (typeof window !== 'undefined' && window.PageThemeEngine) {
+      if (typeof window.PageThemeEngine.sampleSurface === 'function') {
+        return window.PageThemeEngine.sampleSurface(contextEl, { ignoreFilterRoot });
+      }
+      if (typeof window.PageThemeEngine.detectPagePolarity === 'function') {
+        const pol = window.PageThemeEngine.detectPagePolarity(contextEl);
+        return { polarity: pol, bg: null, fg: null, bgLum: pol === 'dark' ? 0.02 : 1, fgLum: null };
+      }
+    }
+    return { polarity: 'light', bg: null, fg: null, bgLum: 1, fgLum: null };
+  }
+
+  function detectPolarityNow(contextEl = null) {
     if (palettePolarityOverride === 'dark' || palettePolarityOverride === 'light') {
       return palettePolarityOverride;
     }
-    if (typeof window !== 'undefined' && window.PageThemeEngine && typeof window.PageThemeEngine.detectPagePolarity === 'function') {
-      return window.PageThemeEngine.detectPagePolarity();
-    }
-    return 'light';
+    return sampleLocalSurface(contextEl).polarity;
   }
 
   function resolveEffectiveBackgroundColor(el) {
+    if (el && typeof window !== 'undefined' && window.PageThemeEngine?.sampleSurface && window.PageThemeEngine?.ColorMath) {
+      try {
+        const sampled = window.PageThemeEngine.sampleSurface(el, { ignoreFilterRoot: isFilterThemeActive() });
+        if (sampled?.bg) {
+          return window.PageThemeEngine.ColorMath.toCss(sampled.bg);
+        }
+      } catch (_) {}
+    }
     let cur = el;
     while (cur && cur.nodeType === 1) {
       try {
@@ -97,11 +127,14 @@ const Highlighter = (function() {
       } catch (_) {}
       cur = cur.parentElement;
     }
-    return activePolarity === 'dark' ? '#0f172a' : '#ffffff';
+    return detectPolarityNow(el) === 'dark' ? '#0f172a' : '#ffffff';
   }
 
-  function applySpanAppearance(span, hl) {
+  function applySpanAppearance(span, hl, contextEl = null) {
     if (!span || !hl) return;
+    const surfaceHost = (contextEl && contextEl.nodeType === Node.ELEMENT_NODE)
+      ? contextEl
+      : (contextEl && contextEl.nodeType === Node.TEXT_NODE ? contextEl.parentElement : span.parentElement);
     const isCensor = hl.intent === 'censor';
     const noteCls = hl.note ? ' exl-hl-has-note' : '';
     const changedCls = hl.anchorStatus === 'changed' ? ' exl-hl-changed' : '';
@@ -122,8 +155,9 @@ const Highlighter = (function() {
       span.className = `${HIGHLIGHT_CLASS_PREFIX} exl-hl-censor${noteCls}${changedCls}`;
       span.dataset.censorMode = mode;
       span.dataset.intent = 'censor';
+      delete span.dataset.hlPolarity;
       if (mode === 'bg-match') {
-        const bg = hl.censorBgColor || resolveEffectiveBackgroundColor(span.parentElement);
+        const bg = hl.censorBgColor || resolveEffectiveBackgroundColor(surfaceHost);
         hl.censorBgColor = bg;
         span.dataset.censorBg = bg;
         span.style.setProperty('background-color', bg, 'important');
@@ -139,17 +173,54 @@ const Highlighter = (function() {
       span.dataset.colorId = String(hl.colorId);
       span.dataset.intent = 'highlight';
       delete span.dataset.censorMode;
-      if (activePolarity === 'dark') {
-        const c = COLORS.find((item) => item.id === Number(hl.colorId));
+
+      const surface = sampleLocalSurface(surfaceHost);
+      const spanPolarity = (palettePolarityOverride === 'dark' || palettePolarityOverride === 'light')
+        ? palettePolarityOverride
+        : surface.polarity;
+      span.dataset.hlPolarity = spanPolarity;
+
+      const c = COLORS.find((item) => item.id === Number(hl.colorId));
+      const colorMath = typeof window !== 'undefined' ? window.PageThemeEngine?.ColorMath : null;
+
+      if (spanPolarity === 'dark') {
         if (c) {
-          span.style.setProperty('background-color', c.rgb.replace('rgb(', 'rgba(').replace(')', ', 0.36)'), 'important');
-          span.style.setProperty('color', '#F8FAFC', 'important');
+          const alpha = (typeof surface.bgLum === 'number' && surface.bgLum > 0.04) ? 0.30 : 0.34;
+          span.style.setProperty('background-color', c.rgb.replace('rgb(', 'rgba(').replace(')', `, ${alpha})`), 'important');
           span.style.setProperty('text-decoration', `underline 2px ${c.hex}`, 'important');
+
+          if (colorMath && typeof colorMath.alphaBlend === 'function') {
+            const hlBase = colorMath.parse(c.rgb);
+            const hlRgba = hlBase ? { ...hlBase, a: alpha } : null;
+            const blendedBg = hlRgba
+              ? colorMath.alphaBlend(hlRgba, surface.bg || DARK_FALLBACK_BG)
+              : (surface.bg || DARK_FALLBACK_BG);
+            const inheritedRatio = surface.fg ? colorMath.contrastRatio(surface.fg, blendedBg) : 0;
+            if (surface.fg && inheritedRatio >= 4.5) {
+              span.style.removeProperty('color');
+            } else {
+              const lightRatio = colorMath.contrastRatio(LIGHT_INK_RGB, blendedBg);
+              const darkRatio = colorMath.contrastRatio(DARK_INK_RGB, blendedBg);
+              span.style.setProperty('color', lightRatio >= darkRatio ? '#F8FAFC' : '#0F172A', 'important');
+            }
+          } else {
+            span.style.setProperty('color', '#F8FAFC', 'important');
+          }
         }
       } else {
         span.style.removeProperty('background-color');
-        span.style.removeProperty('color');
         span.style.removeProperty('text-decoration');
+        if (c && surface.fg && colorMath && typeof colorMath.contrastRatio === 'function') {
+          const pastelBg = colorMath.parse(c.rgb);
+          const inheritedRatio = pastelBg ? colorMath.contrastRatio(surface.fg, pastelBg) : 10;
+          if (inheritedRatio < 3.5) {
+            span.style.setProperty('color', '#0F172A', 'important');
+          } else {
+            span.style.removeProperty('color');
+          }
+        } else {
+          span.style.removeProperty('color');
+        }
       }
     }
   }
@@ -158,9 +229,19 @@ const Highlighter = (function() {
     activePolarity = detectPolarityNow();
     Object.values(highlights).forEach((hl) => {
       document.querySelectorAll(`[data-highlight-id="${hl.id}"]`).forEach((span) => {
-        applySpanAppearance(span, hl);
+        applySpanAppearance(span, hl, span.parentElement);
       });
     });
+  }
+
+  function scheduleHostThemeRefresh() {
+    if (Object.keys(highlights).length === 0) return;
+    clearTimeout(hostThemeRefreshTimer);
+    hostThemeRefreshTimer = setTimeout(() => {
+      if (Object.keys(highlights).length > 0) {
+        refreshAllHighlightPolarities();
+      }
+    }, 250);
   }
 
   function syncCensorLockState(locked) {
@@ -174,12 +255,12 @@ const Highlighter = (function() {
     }
   }
 
-  function recordSiteThemeHistory(colorKey, intent) {
+  function recordSiteThemeHistory(colorKey, intent, contextEl = null) {
     if (intent === 'censor') return;
     try {
       if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
       const host = window.location.hostname || 'local-file';
-      const polarity = detectPolarityNow();
+      const polarity = detectPolarityNow(contextEl);
       chrome.storage.local.get({ hl_site_theme_history: {} }, (res) => {
         const all = res?.hl_site_theme_history || {};
         const prev = all[host] || { swatchIdsUsed: [] };
@@ -264,6 +345,20 @@ const Highlighter = (function() {
         refreshAllHighlightPolarities();
       };
       document.addEventListener('tm:polarity-changed', tmPolarityListener);
+    }
+    if (!tmSurfacesListener) {
+      tmSurfacesListener = () => {
+        refreshAllHighlightPolarities();
+      };
+      document.addEventListener('tm:surfaces-updated', tmSurfacesListener);
+    }
+    if (!hostThemeObserver && typeof MutationObserver !== 'undefined') {
+      hostThemeObserver = new MutationObserver(() => {
+        scheduleHostThemeRefresh();
+      });
+      const rootAttrOpts = { attributes: true, attributeFilter: ['class', 'data-theme', 'data-color-mode', 'style'] };
+      if (document.documentElement) hostThemeObserver.observe(document.documentElement, rootAttrOpts);
+      if (document.body) hostThemeObserver.observe(document.body, rootAttrOpts);
     }
 
     await loadHighlights();
@@ -1552,10 +1647,10 @@ const Highlighter = (function() {
     // Wrap selection safely across multi-tag DOM boundaries (TreeWalker segment splitter)
     let createdSpans = [];
     if (anchorEngine && typeof anchorEngine.wrapRangeSafely === 'function') {
-      createdSpans = anchorEngine.wrapRangeSafely(range, () => {
+      createdSpans = anchorEngine.wrapRangeSafely(range, (_segText, _segIdx, parentEl) => {
         const span = document.createElement('span');
         span.dataset.highlightId = highlightId;
-        applySpanAppearance(span, record);
+        applySpanAppearance(span, record, parentEl || containerElement);
         return span;
       }, highlightId);
     }
@@ -1563,10 +1658,11 @@ const Highlighter = (function() {
     if (createdSpans.length === 0) {
       const span = document.createElement('span');
       span.dataset.highlightId = highlightId;
-      applySpanAppearance(span, record);
+      applySpanAppearance(span, record, containerElement);
       try {
         range.surroundContents(span);
         createdSpans = [span];
+        applySpanAppearance(span, record, span.parentElement || containerElement);
       } catch (e) {
         console.error('[Highlighter] Error wrapping selection:', e);
         showToast('Cannot highlight this selection');
@@ -1581,7 +1677,7 @@ const Highlighter = (function() {
     const colorKey = typeof PenaV2 !== 'undefined' && PenaV2.normalizeColorIdToKey
       ? PenaV2.normalizeColorIdToKey(currentColor.id)
       : 'amber';
-    recordSiteThemeHistory(colorKey, intent);
+    recordSiteThemeHistory(colorKey, intent, createdSpans[0]?.parentElement || containerElement);
 
     // Pena Moments Tier 1 reward & Capability tracking (strictly post-persistence)
     if (typeof PenaV2 !== 'undefined') {
@@ -1639,14 +1735,16 @@ const Highlighter = (function() {
 
     hl.colorId = color.id;
     hl.intent = 'highlight';
+    let firstParent = null;
     document.querySelectorAll(`[data-highlight-id="${highlightId}"]`).forEach((span) => {
-      applySpanAppearance(span, hl);
+      if (!firstParent && span.parentElement) firstParent = span.parentElement;
+      applySpanAppearance(span, hl, span.parentElement);
     });
     await saveHighlights();
     const colorKey = typeof PenaV2 !== 'undefined' && PenaV2.normalizeColorIdToKey
       ? PenaV2.normalizeColorIdToKey(color.id)
       : 'amber';
-    recordSiteThemeHistory(colorKey, 'highlight');
+    recordSiteThemeHistory(colorKey, 'highlight', firstParent);
     return true;
   }
 
@@ -1664,7 +1762,7 @@ const Highlighter = (function() {
       delete hl.censorBgColor;
     }
     document.querySelectorAll(`[data-highlight-id="${highlightId}"]`).forEach((span) => {
-      applySpanAppearance(span, hl);
+      applySpanAppearance(span, hl, span.parentElement);
     });
     hl.updatedAt = Date.now();
     await saveHighlights();
@@ -1710,6 +1808,21 @@ const Highlighter = (function() {
   }
 
   function scheduleOrphanSettleCheck() {
+    if (tmPolarityListener) {
+      document.removeEventListener('tm:polarity-changed', tmPolarityListener);
+      tmPolarityListener = null;
+    }
+    if (tmSurfacesListener) {
+      document.removeEventListener('tm:surfaces-updated', tmSurfacesListener);
+      tmSurfacesListener = null;
+    }
+    if (hostThemeObserver) {
+      hostThemeObserver.disconnect();
+      hostThemeObserver = null;
+    }
+    clearTimeout(hostThemeRefreshTimer);
+    hostThemeRefreshTimer = null;
+
     clearTimeout(orphanSettleTimer);
     if (pendingHighlights.size === 0) return;
     orphanSettleTimer = setTimeout(async () => {
@@ -1828,7 +1941,22 @@ const Highlighter = (function() {
     }
 
     if (pendingHighlights.size === 0) {
-      clearTimeout(orphanSettleTimer);
+      if (tmPolarityListener) {
+      document.removeEventListener('tm:polarity-changed', tmPolarityListener);
+      tmPolarityListener = null;
+    }
+    if (tmSurfacesListener) {
+      document.removeEventListener('tm:surfaces-updated', tmSurfacesListener);
+      tmSurfacesListener = null;
+    }
+    if (hostThemeObserver) {
+      hostThemeObserver.disconnect();
+      hostThemeObserver = null;
+    }
+    clearTimeout(hostThemeRefreshTimer);
+    hostThemeRefreshTimer = null;
+
+    clearTimeout(orphanSettleTimer);
       console.log('[Highlighter] All highlights rendered successfully');
     } else {
       scheduleOrphanSettleCheck();
@@ -1867,10 +1995,10 @@ const Highlighter = (function() {
             }
           }
 
-          const spans = anchorEngine.wrapRangeSafely(resolved.range, () => {
+          const spans = anchorEngine.wrapRangeSafely(resolved.range, (_segText, _segIdx, parentEl) => {
             const span = document.createElement('span');
             span.dataset.highlightId = highlight.id;
-            applySpanAppearance(span, highlight);
+            applySpanAppearance(span, highlight, parentEl);
             return span;
           }, highlight.id);
 
@@ -1900,9 +2028,10 @@ const Highlighter = (function() {
           range.setEnd(textNode, index + highlight.text.length);
           const span = document.createElement('span');
           span.dataset.highlightId = highlight.id;
-          applySpanAppearance(span, highlight);
+          applySpanAppearance(span, highlight, textNode.parentElement || containerElement);
           try {
             range.surroundContents(span);
+            applySpanAppearance(span, highlight, span.parentElement || containerElement);
             return { rendered: true, metadataChanged: false };
           } catch (e) {
             console.warn('[Highlighter] Could not wrap text for highlight:', highlight.id, e);
@@ -2614,6 +2743,21 @@ const Highlighter = (function() {
       window.removeEventListener('resize', v2ScrollResizeHandler);
       v2ScrollResizeHandler = null;
     }
+
+    if (tmPolarityListener) {
+      document.removeEventListener('tm:polarity-changed', tmPolarityListener);
+      tmPolarityListener = null;
+    }
+    if (tmSurfacesListener) {
+      document.removeEventListener('tm:surfaces-updated', tmSurfacesListener);
+      tmSurfacesListener = null;
+    }
+    if (hostThemeObserver) {
+      hostThemeObserver.disconnect();
+      hostThemeObserver = null;
+    }
+    clearTimeout(hostThemeRefreshTimer);
+    hostThemeRefreshTimer = null;
 
     clearTimeout(orphanSettleTimer);
     orphanSettleTimer = null;

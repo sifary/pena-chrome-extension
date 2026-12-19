@@ -66,12 +66,95 @@ const aiSuggestionBox = document.getElementById('ai-suggestion');
 const suggestionTextEl = document.getElementById('suggestion-text');
 const storageQuotaToggle = document.getElementById('toggle-storage-quota');
 
+// Non-blocking dark-glass toast (replaces blocking alert/confirm dialogs)
+let spToastTimer = null;
+function showSpToast(message, opts = {}) {
+  let toast = document.getElementById('sp-status-toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'sp-status-toast';
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+    toast.style.cssText = [
+      'position:fixed',
+      'left:12px',
+      'right:12px',
+      'bottom:14px',
+      'z-index:9999',
+      'display:flex',
+      'align-items:center',
+      'justify-content:space-between',
+      'gap:10px',
+      'padding:10px 12px',
+      'border-radius:10px',
+      'background:rgba(19,23,36,0.96)',
+      'color:#f8fafc',
+      'border:1px solid rgba(129,140,248,0.45)',
+      'box-shadow:0 12px 30px rgba(0,0,0,0.45)',
+      'font-size:12.5px',
+      'line-height:1.35',
+      'opacity:0',
+      'transform:translateY(8px)',
+      'transition:opacity 160ms ease,transform 160ms ease',
+      'pointer-events:auto'
+    ].join(';');
+    document.body.appendChild(toast);
+  }
+  toast.textContent = '';
+  const msgSpan = document.createElement('span');
+  msgSpan.textContent = String(message || '');
+  msgSpan.style.flex = '1';
+  toast.appendChild(msgSpan);
+
+  if (typeof opts.onUndo === 'function') {
+    const undoBtn = document.createElement('button');
+    undoBtn.type = 'button';
+    undoBtn.className = 'btn-secondary';
+    undoBtn.textContent = opts.undoLabel || 'Undo';
+    undoBtn.style.cssText = 'padding:3px 9px;font-size:11.5px;border-radius:7px;flex-shrink:0;';
+    undoBtn.addEventListener('click', async () => {
+      clearTimeout(spToastTimer);
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(8px)';
+      try {
+        await opts.onUndo();
+      } catch (_) {}
+    });
+    toast.appendChild(undoBtn);
+  }
+
+  requestAnimationFrame(() => {
+    toast.style.opacity = '1';
+    toast.style.transform = 'translateY(0)';
+  });
+
+  if (spToastTimer) clearTimeout(spToastTimer);
+  const durationMs = opts.durationMs || (typeof opts.onUndo === 'function' ? 5000 : 2800);
+  spToastTimer = setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(8px)';
+  }, durationMs);
+}
+
+function openSafeTabUrl(rawUrl) {
+  const allowed = typeof PenaV2 !== 'undefined' && typeof PenaV2.isSafeHttpOrExtUrl === 'function'
+    ? PenaV2.isSafeHttpOrExtUrl(rawUrl)
+    : /^https?:\/\//i.test(String(rawUrl || '').trim());
+  if (!allowed) {
+    showSpToast('Blocked unsupported link protocol.');
+    return false;
+  }
+  chrome.tabs.create({ url: String(rawUrl).trim() }).catch(() => {});
+  return true;
+}
+
 // Initialization
 document.addEventListener('DOMContentLoaded', async () => {
-  // Check AI
-  aiAvailable = await AI.init();
-  if (!aiAvailable) {
-    document.querySelector('.ai-tools').style.display = 'none';
+  // Check Chrome Built-in on-device AI availability (100% local, hidden when unavailable)
+  aiAvailable = typeof AI !== 'undefined' && typeof AI.init === 'function' ? await AI.init() : false;
+  const aiToolsEl = document.querySelector('.ai-tools');
+  if (aiToolsEl) {
+    aiToolsEl.classList.toggle('hidden', !aiAvailable);
   }
 
   setupTabs();
@@ -273,11 +356,11 @@ function setupTabs() {
       const mode = btn.dataset.spCapture || 'region';
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab?.id || !tab.url?.startsWith('http')) {
-        alert('Open a webpage first to capture a screenshot.');
+        showSpToast('Open an http/https webpage first to capture a screenshot.');
         return;
       }
       chrome.tabs.sendMessage(tab.id, { action: 'startScreenshotCapture', mode }).catch(() => {
-        alert('Reload the webpage to enable screenshot capture.');
+        showSpToast('Reload the webpage to enable screenshot capture.');
       });
     });
   });
@@ -385,7 +468,7 @@ function setupEventListeners() {
         }
       } catch (err) {
         console.error(err);
-        alert('AI processing failed.');
+        showSpToast('On-device note assistant unavailable.');
       } finally {
         e.target.innerText = originalText;
         e.target.disabled = false;
@@ -435,7 +518,7 @@ function setupEventListeners() {
     // I will remove the "Accept" button logic from here and the HTML effectively, 
     // OR just make it copy the suggestion to clipboard.
     navigator.clipboard.writeText(suggestionTextEl.textContent);
-    alert('Suggestion copied to clipboard.');
+    showSpToast('Suggestion copied to clipboard.');
     aiSuggestionBox.classList.add('hidden');
   });
 
@@ -511,7 +594,7 @@ function setupEventListeners() {
   const fileInput = document.getElementById('file-import');
   document.getElementById('btn-import')?.addEventListener('click', () => {
     if (fileInput.files.length > 0) {
-      ExportImport.handleImport(fileInput.files[0]).then((res) => {
+      ExportImport.handleImport(fileInput.files[0], { silent: true }).then((res) => {
         const ok = Boolean(res && (res === true || res.success));
         if (ok) {
           renderCurrentPageNotes();
@@ -523,19 +606,22 @@ function setupEventListeners() {
           renderSettingsStorageReport();
           refreshBackupReminderBanner();
           fileInput.value = '';
+          showSpToast(res?.message || 'Workspace backup imported!');
           if (typeof PenaV2 !== 'undefined') {
             PenaV2.recordCapability?.('workspace-restored');
             PenaV2.reward?.({ type: 'workspace-restored' });
             renderCapabilityCollections();
           }
+        } else if (res?.message) {
+          showSpToast(res.message);
         }
       });
     } else {
-      alert('Please select a file first.');
+      showSpToast('Please select a backup file first.');
     }
   });
 
-  // Live sync Bookmarks & Highlights when modified from open tabs
+  // Live sync Bookmarks, Screenshots & Recordings when modified from open tabs or Video Studio
   if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
@@ -543,6 +629,18 @@ function setupEventListeners() {
       if (keys.some((k) => k.startsWith('exl_bookmark'))) {
         if (document.getElementById('tab-bookmarks')?.classList.contains('active')) {
           renderBookmarks();
+        }
+      }
+      if (keys.some((k) => k.startsWith('exl_screenshots_v1_'))) {
+        updateTabMediaCounts();
+        if (document.getElementById('tab-captured')?.classList.contains('active')) {
+          renderCaptured();
+        }
+      }
+      if (keys.some((k) => k.startsWith('exl_recordings_v1_'))) {
+        updateTabMediaCounts();
+        if (document.getElementById('tab-recorded')?.classList.contains('active')) {
+          renderRecorded();
         }
       }
     });
@@ -662,7 +760,7 @@ function createStickyNoteElement(sticky, showUrl = false, layerBadgeName = '') {
       sticky.isHidden = false;
       renderAllNotes(searchInput?.value || '');
     } else if (url) {
-      chrome.tabs.create({ url });
+      openSafeTabUrl(url);
     }
   });
 
@@ -684,7 +782,7 @@ function createStickyNoteElement(sticky, showUrl = false, layerBadgeName = '') {
         return;
       }
     } catch (_) {}
-    chrome.tabs.create({ url });
+    openSafeTabUrl(url);
   });
 
   div.querySelector('.btn-copy-sticky')?.addEventListener('click', (e) => {
@@ -703,13 +801,14 @@ function createStickyNoteElement(sticky, showUrl = false, layerBadgeName = '') {
 
   div.querySelector('.btn-delete-sticky').addEventListener('click', async (e) => {
     e.stopPropagation();
-    if (!confirm('Delete this sticky note?')) return;
+    const backupStorageEntries = [];
     if (typeof LocalDb !== 'undefined' && typeof LocalDb.deleteNote === 'function') {
       await LocalDb.deleteNote(sticky.id).catch(() => {});
     }
     if (sticky.storageKey) {
       const res = await chrome.storage.local.get([sticky.storageKey]);
       const cur = res[sticky.storageKey];
+      if (cur !== undefined) backupStorageEntries.push([sticky.storageKey, cur]);
       if (Array.isArray(cur)) {
         await chrome.storage.local.set({ [sticky.storageKey]: cur.filter(x => x && x.id !== sticky.id) });
       } else if (cur && typeof cur === 'object') {
@@ -725,6 +824,7 @@ function createStickyNoteElement(sticky, showUrl = false, layerBadgeName = '') {
       for (const [key, val] of Object.entries(allLocal || {})) {
         if (!key.startsWith('exl_notes_') || key === 'exl_notes_storage_version') continue;
         if (Array.isArray(val) && val.some(x => x && x.id === sticky.id)) {
+          backupStorageEntries.push([key, val]);
           await chrome.storage.local.set({ [key]: val.filter(x => x && x.id !== sticky.id) });
         } else if (val && typeof val === 'object') {
           let changed = false;
@@ -739,7 +839,10 @@ function createStickyNoteElement(sticky, showUrl = false, layerBadgeName = '') {
               changed = true;
             }
           }
-          if (changed) await chrome.storage.local.set({ [key]: next });
+          if (changed) {
+            backupStorageEntries.push([key, val]);
+            await chrome.storage.local.set({ [key]: next });
+          }
         }
       }
     }
@@ -753,6 +856,17 @@ function createStickyNoteElement(sticky, showUrl = false, layerBadgeName = '') {
       });
     } catch (_) {}
     renderAllNotes(searchInput?.value || '');
+    showSpToast('Sticky note deleted.', {
+      onUndo: async () => {
+        if (backupStorageEntries.length) {
+          await chrome.storage.local.set(Object.fromEntries(backupStorageEntries));
+        }
+        if (typeof LocalDb !== 'undefined' && typeof LocalDb.putNote === 'function') {
+          await LocalDb.putNote(sticky).catch(() => {});
+        }
+        renderAllNotes(searchInput?.value || '');
+      }
+    });
   });
 
   return div;
@@ -890,7 +1004,7 @@ function createDerivedNote(titleSuffix, content) {
   };
 
   Storage.saveNote(editingUrl, noteData).then(() => {
-    alert(`Created new note: ${title}`);
+    showSpToast(`Created new note: ${title}`);
     // Refresh if needed
     if (document.getElementById('tab-current').classList.contains('active')) {
       renderCurrentPageNotes();
@@ -916,11 +1030,16 @@ function createNoteElement(note, url, showUrl = false) {
     const delBtn = e.target.closest('.btn-delete-note');
     if (delBtn) {
       e.stopPropagation();
-      if (confirm('Delete this note?')) {
-        Storage.deleteNote(url, note.id).then(() => {
-          renderCurrentPageNotes();
+      const backupNote = { ...note };
+      Storage.deleteNote(url, note.id).then(() => {
+        renderCurrentPageNotes();
+        showSpToast('Note deleted.', {
+          onUndo: async () => {
+            await Storage.saveNote(url, backupNote);
+            renderCurrentPageNotes();
+          }
         });
-      }
+      });
       return;
     }
     const copyBtn = e.target.closest('.btn-copy-note');
@@ -974,7 +1093,7 @@ async function saveCurrentNote() {
   const editingUrl = editorEl.dataset.editingUrl;
 
   if (!title && !content) {
-    alert('Note cannot be empty');
+    showSpToast('Note cannot be empty.');
     return;
   }
 
@@ -1553,16 +1672,17 @@ async function renderHighlights() {
       }).catch(() => {});
     });
     card.querySelector('.btn-hl-open').addEventListener('click', () => {
-      if (hl.url) chrome.tabs.create({ url: hl.url });
+      if (hl.url) openSafeTabUrl(hl.url);
     });
     card.querySelector('.btn-hl-del').addEventListener('click', async () => {
-      if (!confirm('Delete this highlight?')) return;
+      let backupVal = null;
       if (typeof LocalDb !== 'undefined' && typeof LocalDb.deleteHighlight === 'function') {
         await LocalDb.deleteHighlight(hl.id).catch(() => {});
       }
       if (hl.storageKey) {
         const res = await chrome.storage.local.get([hl.storageKey]);
         const cur = res[hl.storageKey];
+        if (cur !== undefined) backupVal = cur;
         if (Array.isArray(cur)) {
           await chrome.storage.local.set({ [hl.storageKey]: cur.filter(x => x && x.id !== hl.id) });
         } else if (cur && typeof cur === 'object') {
@@ -1587,6 +1707,17 @@ async function renderHighlights() {
         });
       } catch (_) {}
       renderHighlights();
+      showSpToast('Highlight deleted.', {
+        onUndo: async () => {
+          if (hl.storageKey && backupVal !== null) {
+            await chrome.storage.local.set({ [hl.storageKey]: backupVal });
+          }
+          if (typeof LocalDb !== 'undefined' && typeof LocalDb.bulkPutHighlights === 'function') {
+            await LocalDb.bulkPutHighlights([hl]).catch(() => {});
+          }
+          renderHighlights();
+        }
+      });
     });
     return card;
   };
@@ -1718,7 +1849,7 @@ async function quickBookmarkCurrentPageFromSidepanel() {
   } catch (_) {}
 
   if (!targetUrl || !/^https?:\/\//.test(targetUrl)) {
-    alert('Open an http/https webpage first to bookmark it.');
+    showSpToast('Open an http/https webpage first to bookmark it.');
     return;
   }
 
@@ -1879,13 +2010,14 @@ async function renderBookmarks() {
         ? PenaV2.normalizeTags(editTagsEl ? editTagsEl.value : '')
         : [];
       if (!nextTitle) {
-        alert('Title cannot be empty.');
+        showSpToast('Title cannot be empty.');
         return;
       }
-      try {
-        new URL(nextUrl);
-      } catch (_) {
-        alert('Please enter a valid URL.');
+      const isValidBmUrl = typeof PenaV2 !== 'undefined' && typeof PenaV2.isSafeHttpOrExtUrl === 'function'
+        ? PenaV2.isSafeHttpOrExtUrl(nextUrl)
+        : /^https?:\/\//i.test(nextUrl);
+      if (!isValidBmUrl) {
+        showSpToast('Please enter a valid http/https URL.');
         return;
       }
       const latest = await loadCanonicalBookmarksAndCollections();
@@ -1931,12 +2063,14 @@ async function renderBookmarks() {
 
     card.querySelector('.btn-bm-open').addEventListener('click', (e) => {
       e.stopPropagation();
-      if (bm.url) chrome.tabs.create({ url: bm.url });
+      if (bm.url) openSafeTabUrl(bm.url);
     });
 
     card.querySelector('.btn-bm-del').addEventListener('click', async (e) => {
       e.stopPropagation();
-      if (!confirm('Delete this bookmark?')) return;
+      const before = await loadCanonicalBookmarksAndCollections();
+      const backupBm = before.bookmarksMap[bm.id] ? { ...before.bookmarksMap[bm.id] } : { ...bm };
+      const backupCols = JSON.parse(JSON.stringify(before.collectionsMap));
       if (typeof LocalDb !== 'undefined' && typeof LocalDb.deleteBookmark === 'function') {
         await LocalDb.deleteBookmark(bm.id).catch(() => {});
       }
@@ -1949,6 +2083,17 @@ async function renderBookmarks() {
       });
       await saveCanonicalBookmarksAndCollections(latest.bookmarksMap, latest.collectionsMap);
       renderBookmarks();
+      showSpToast('Bookmark deleted.', {
+        onUndo: async () => {
+          const cur = await loadCanonicalBookmarksAndCollections();
+          cur.bookmarksMap[backupBm.id] = backupBm;
+          await saveCanonicalBookmarksAndCollections(cur.bookmarksMap, backupCols);
+          if (typeof LocalDb !== 'undefined' && typeof LocalDb.putBookmark === 'function') {
+            await LocalDb.putBookmark(backupBm).catch(() => {});
+          }
+          renderBookmarks();
+        }
+      });
     });
 
     listEl.appendChild(card);
@@ -2144,17 +2289,23 @@ function renderScreenshotCard(item, payload) {
       case 'edit': {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
         if (!tab?.id || !tab.url?.startsWith('http')) {
-          alert('Switch to an http/https webpage tab to open Annotation Studio.');
+          showSpToast('Switch to an http/https webpage tab to open Annotation Studio.');
           return;
         }
         chrome.tabs.sendMessage(tab.id, { action: 'editSavedScreenshot', item }).catch(() => {
-          alert('Reload the active webpage to open Annotation Studio.');
+          showSpToast('Reload the active webpage to open Annotation Studio.');
         });
         break;
       }
-      case 'open':
-        chrome.tabs.create({ url: item.dataUrl });
+      case 'open': {
+        try {
+          const blob = PenaV2.dataUrlToBlob(item.dataUrl, /^image\//i);
+          chrome.tabs.create({ url: URL.createObjectURL(blob) }).catch(() => {});
+        } catch (_) {
+          showSpToast('Screenshot data is unavailable or invalid.');
+        }
         break;
+      }
       case 'png':
         downloadDataUrl(item.dataUrl, `${baseName}.png`);
         break;
@@ -2292,11 +2443,10 @@ async function resolveRecordingObjectUrl(item) {
   }
   if (item.dataUrl) {
     try {
-      const res = await fetch(item.dataUrl);
-      const blob = await res.blob();
+      const blob = PenaV2.dataUrlToBlob(item.dataUrl, /^(video\/|audio\/|application\/octet-stream$)/i);
       return { url: URL.createObjectURL(blob), blob, revoke: true };
     } catch (_) {
-      return { url: item.dataUrl, blob: null, revoke: false };
+      return null;
     }
   }
   return null;
@@ -2340,6 +2490,7 @@ function renderRecordingCard(item, payload) {
     </div>
     <div class="screenshot-actions">
       <button type="button" class="sp-icon-action is-accent" data-act="play" title="Play / Pause video" aria-label="Play or pause video">${SP_ICONS.play}</button>
+      <button type="button" class="sp-icon-action is-accent" data-act="edit-studio" title="Edit in Video Studio (Trim, Crop, Annotate, Blur PII, GIF &amp; Storyboard)" aria-label="Edit in Video Studio">${SP_ICONS.edit}</button>
       <button type="button" class="sp-dl-btn" data-act="download" title="Download original ${nativeFmtLabel}">${SP_ICONS.download}<span>${nativeFmtLabel}</span></button>
       <button type="button" class="sp-dl-btn" data-act="toggle-mp4" title="Export & download as MP4 with resolution options">${SP_ICONS.download}<span>MP4</span></button>
       <button type="button" class="sp-dl-btn" data-act="toggle-gif" title="${escapeHtml(gifTooltip)}" ${isGifTooLong ? 'disabled' : ''}>${SP_ICONS.download}<span>GIF</span></button>
@@ -2484,6 +2635,11 @@ function renderRecordingCard(item, payload) {
         chrome.tabs.create({ url: playerUrl });
         break;
       }
+      case 'edit-studio': {
+        const studioUrl = chrome.runtime.getURL(`video-player.html?id=${encodeURIComponent(item.id)}&studio=1`);
+        chrome.tabs.create({ url: studioUrl });
+        break;
+      }
       case 'download': {
         const resolved = await resolveRecordingObjectUrl(item);
         if (resolved && resolved.url) {
@@ -2591,9 +2747,8 @@ function downloadDataUrl(dataUrl, filename) {
 
 async function copyDataUrl(dataUrl) {
   try {
-    const res = await fetch(dataUrl);
-    const blob = await res.blob();
-    await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+    const blob = PenaV2.dataUrlToBlob(dataUrl, /^image\//i);
+    await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]);
   } catch (err) {
     console.warn('[Sidepanel] Copy failed', err);
   }
@@ -2856,7 +3011,7 @@ async function renderDailyRecapCard(allHighlights, versionsByUrl, isAllScope) {
       if (vers.length > 0) {
         chrome.runtime.sendMessage({ type: 'OPEN_READER_VIEW', versionId: vers[0].versionId, url: hl.url }).catch(() => {});
       } else if (hl.url) {
-        chrome.tabs.create({ url: hl.url });
+        openSafeTabUrl(hl.url);
       }
     });
     listEl.appendChild(row);
@@ -3174,6 +3329,16 @@ async function initSettingsV11Controls() {
     spRewardMode.value = rs.rewardMode || 'balanced';
     spRewardMode.addEventListener('change', async () => {
       await PenaV2.saveRewardSettings({ rewardMode: spRewardMode.value });
+    });
+  }
+
+  // Video Studio auto-open after recording toggle
+  const autoStudioToggle = document.getElementById('toggle-auto-video-studio');
+  if (autoStudioToggle && typeof PenaV2 !== 'undefined' && typeof PenaV2.getVideoStudioPrefs === 'function') {
+    const vsPrefs = await PenaV2.getVideoStudioPrefs();
+    autoStudioToggle.checked = Boolean(vsPrefs?.autoOpenOnStop);
+    autoStudioToggle.addEventListener('change', async () => {
+      await PenaV2.saveVideoStudioPrefs?.({ autoOpenOnStop: autoStudioToggle.checked });
     });
   }
 }

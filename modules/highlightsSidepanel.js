@@ -918,20 +918,23 @@ const HighlightsSidepanel = (function() {
     const isSelected = selectedItems.has(hl.id);
     const truncatedText = truncateText(hl.text, 100);
     const formattedDate = formatDate(hl.createdAt);
-    const colorRgb = typeof hl.color === 'object' ? hl.color.rgb : '#ffff00';
+    const rawColor = typeof hl.color === 'object' ? hl.color.rgb : '#ffff00';
+    const colorRgb = typeof PenaV2 !== 'undefined' && typeof PenaV2.isSafeCssColor === 'function'
+      ? PenaV2.isSafeCssColor(rawColor, '#ffff00')
+      : (/^#[0-9a-fA-F]{3,8}$|^rgba?\([\d\s.,%]+\)$/.test(String(rawColor || '').trim()) ? String(rawColor).trim() : '#ffff00');
 
     return `
       <div class="exl-hl-item exl-hl-highlight-item ${isSelected ? 'selected' : ''}" 
-           data-id="${hl.id}" 
+           data-id="${escapeHtml(hl.id || '')}" 
            data-type="highlight"
-           data-storage-key="${hl.storageKey}">
+           data-storage-key="${escapeHtml(hl.storageKey || '')}">
         <input type="checkbox" class="exl-hl-item-checkbox" ${isSelected ? 'checked' : ''} />
         <div class="exl-hl-item-color" style="background-color: ${colorRgb}"></div>
         <div class="exl-hl-item-content">
           <div class="exl-hl-item-text">"${escapeHtml(truncatedText)}"</div>
           <div class="exl-hl-item-meta">
-            <span class="exl-hl-item-date">${formattedDate}</span>
-            <span class="exl-hl-item-url" title="${escapeHtml(hl.url)}">${truncateText(hl.url, 40)}</span>
+            <span class="exl-hl-item-date">${escapeHtml(formattedDate)}</span>
+            <span class="exl-hl-item-url" title="${escapeHtml(hl.url || '')}">${escapeHtml(truncateText(hl.url || '', 40))}</span>
           </div>
         </div>
         <div class="exl-hl-item-actions">
@@ -957,7 +960,7 @@ const HighlightsSidepanel = (function() {
 
     return `
       <div class="exl-hl-item exl-hl-note-item ${isSelected ? 'selected' : ''}" 
-           data-id="${note.id}" 
+           data-id="${escapeHtml(note.id || '')}" 
            data-type="note"
            data-storage-key="${escapeHtml(note.storageKey || '')}"
            style="${note.isHidden ? 'opacity: 0.82;' : ''}">
@@ -966,8 +969,8 @@ const HighlightsSidepanel = (function() {
         <div class="exl-hl-item-content">
           <div class="exl-hl-item-text">${escapeHtml(truncatedContent)}${hiddenBadge}</div>
           <div class="exl-hl-item-meta">
-            <span class="exl-hl-item-date">${formattedDate}</span>
-            <span class="exl-hl-item-url" title="${escapeHtml(note.url)}">${truncateText(note.url, 40)}</span>
+            <span class="exl-hl-item-date">${escapeHtml(formattedDate)}</span>
+            <span class="exl-hl-item-url" title="${escapeHtml(note.url || '')}">${escapeHtml(truncateText(note.url || '', 40))}</span>
           </div>
         </div>
         <div class="exl-hl-item-actions">

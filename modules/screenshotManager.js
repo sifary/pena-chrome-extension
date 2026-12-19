@@ -2312,12 +2312,25 @@ const ScreenshotManager = (function() {
     }
   }
 
+  function decodeImageDataUrlToBlob(dataUrl) {
+    if (typeof PenaV2 !== 'undefined' && typeof PenaV2.dataUrlToBlob === 'function') {
+      return PenaV2.dataUrlToBlob(dataUrl, /^image\//i);
+    }
+    const match = typeof dataUrl === 'string'
+      ? dataUrl.trim().match(/^data:(image\/[a-z0-9.+-]+)(?:;[a-z0-9.=+-]+)*;base64,([\s\S]+)$/i)
+      : null;
+    if (!match) throw new Error('Invalid image data URL');
+    const binary = atob(match[2].replace(/\s+/g, ''));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: match[1].toLowerCase() });
+  }
+
   async function copyAnnotatedToClipboard() {
     if (!fabricCanvas) return;
     try {
       const dataUrl = fabricCanvas.toDataURL({ format: 'png' });
-      const res = await fetch(dataUrl);
-      const blob = await res.blob();
+      const blob = decodeImageDataUrlToBlob(dataUrl);
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
       showSuccessToast('Copied annotated image to clipboard');
     } catch (err) {
@@ -3497,13 +3510,12 @@ const ScreenshotManager = (function() {
    */
   async function copyToClipboard(dataUrl) {
     try {
-      // Convert data URL to blob
-      const response = await fetch(dataUrl);
-      const blob = await response.blob();
+      // Convert data URL to blob synchronously (zero network requests)
+      const blob = decodeImageDataUrlToBlob(dataUrl);
 
       // Copy to clipboard
       await navigator.clipboard.write([
-        new ClipboardItem({ 'image/png': blob })
+        new ClipboardItem({ [blob.type || 'image/png']: blob })
       ]);
 
       if (typeof Logger !== 'undefined') {

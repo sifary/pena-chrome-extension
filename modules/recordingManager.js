@@ -214,7 +214,7 @@ const RecordingManager = (function() {
         isOffscreenRecording = false;
         isStopping = false;
         resolveRecordingPillThenRemove(msg.recordingId);
-        notifyStatus('saved', { durationMs: msg.durationMs, sizeBytes: msg.sizeBytes });
+        notifyStatus('saved', { recordingId: msg.recordingId, durationMs: msg.durationMs, sizeBytes: msg.sizeBytes });
       } else if (msg.status === 'discarded') {
         isOffscreenRecording = false;
         isStopping = false;
@@ -286,7 +286,7 @@ const RecordingManager = (function() {
     return false;
   }
 
-  function showRecordingToast(text, isError = false) {
+  function showRecordingToast(text, isError = false, options = {}) {
     try {
       const existing = document.getElementById('pena-rec-toast');
       if (existing) existing.remove();
@@ -294,27 +294,65 @@ const RecordingManager = (function() {
       toast.id = 'pena-rec-toast';
       toast.setAttribute('data-ui-chrome', 'true');
       toast.setAttribute('data-pena-toast', 'true');
-      toast.textContent = text;
       toast.style.cssText = [
         'position:fixed',
         'bottom:22px',
         'left:50%',
         'transform:translateX(-50%)',
         'z-index:2147483647',
+        'display:flex',
+        'align-items:center',
+        'gap:10px',
         'padding:9px 14px',
         'border-radius:10px',
-        `background:${isError ? 'rgba(153,27,27,0.95)' : 'rgba(15,23,42,0.94)'}`,
+        `background:${isError ? 'rgba(153,27,27,0.95)' : 'rgba(19,23,36,0.96)'}`,
         'color:#f8fafc',
-        `border:1px solid ${isError ? 'rgba(248,113,113,0.6)' : 'rgba(148,163,184,0.35)'}`,
+        `border:1px solid ${isError ? 'rgba(248,113,113,0.6)' : 'rgba(129,140,248,0.45)'}`,
         'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',
         'font-size:12.5px',
         'font-weight:600',
         'box-shadow:0 12px 28px rgba(0,0,0,0.45)',
-        'max-width:440px',
+        'max-width:480px',
         'text-align:center'
       ].join(';');
+
+      const msgSpan = document.createElement('span');
+      msgSpan.textContent = text;
+      toast.appendChild(msgSpan);
+
+      if (options?.recordingId && !isError) {
+        const studioBtn = document.createElement('button');
+        studioBtn.id = 'pena-rec-toast-studio-btn';
+        studioBtn.type = 'button';
+        studioBtn.textContent = 'Edit in Studio';
+        studioBtn.style.cssText = [
+          'appearance:none',
+          'border:1px solid rgba(129,140,248,0.65)',
+          'border-radius:7px',
+          'background:#6366f1',
+          'color:#ffffff',
+          'padding:4px 9px',
+          'font-size:11.5px',
+          'font-weight:700',
+          'cursor:pointer',
+          'white-space:nowrap'
+        ].join(';');
+        studioBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          try {
+            chrome.runtime.sendMessage({
+              type: 'OPEN_VIDEO_STUDIO',
+              recordingId: options.recordingId
+            }).catch(() => {});
+          } catch (_) {}
+          try { toast.remove(); } catch (_) {}
+        });
+        toast.appendChild(studioBtn);
+      }
+
       (document.body || document.documentElement).appendChild(toast);
-      setTimeout(() => { try { toast.remove(); } catch (_) {} }, isError ? 4500 : 2600);
+      const ttl = isError ? 4500 : (options?.recordingId ? 6500 : 2600);
+      setTimeout(() => { try { toast.remove(); } catch (_) {} }, ttl);
     } catch (_) {}
   }
 
@@ -324,7 +362,7 @@ const RecordingManager = (function() {
     if (status === 'error' && extra?.error) {
       showRecordingToast(`Recording failed: ${extra.error}`, true);
     } else if (status === 'saved') {
-      showRecordingToast('Recording saved to Videos panel', false);
+      showRecordingToast('Recording saved to Videos panel', false, { recordingId: extra?.recordingId || null });
     } else if (status === 'discarded') {
       showRecordingToast(`Recording discarded (${extra?.reason || 'empty'})`, true);
     }
@@ -577,7 +615,7 @@ const RecordingManager = (function() {
         logWarn('[RecordingManager] Failed to open side panel after save', err);
       }
 
-      notifyStatus('saved', { durationMs, sizeBytes });
+      notifyStatus('saved', { recordingId: recordingData.id, durationMs, sizeBytes });
       if (typeof PenaV2 !== 'undefined') {
         PenaV2.recordCapability?.('session-recorded');
         PenaV2.reward?.({

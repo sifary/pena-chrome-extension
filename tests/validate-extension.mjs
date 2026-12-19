@@ -98,6 +98,102 @@ function startStaticServer() {
     <footer>Copyright 2026 Research Archive</footer>
   </body>
 </html>`;
+    const hybridGmailHtml = `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Hybrid Gmail Polarity Fixture</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        background: #202124;
+        color: #e8eaed;
+        font-family: Arial, sans-serif;
+      }
+      body.host-light-shell {
+        background: #f8fafc;
+        color: #1e293b;
+      }
+      [role="main"] {
+        background: #202124;
+        color: #e8eaed;
+        padding: 20px;
+      }
+      body.host-light-shell [role="main"] {
+        background: #f1f5f9;
+        color: #1e293b;
+      }
+      #gmail-white-card {
+        background: #ffffff;
+        color: #222222;
+        padding: 18px;
+        border-radius: 10px;
+        margin-bottom: 16px;
+      }
+      #gmail-white-card a {
+        color: #1155cc;
+      }
+      #dark-code-block {
+        background: #1e1e1e;
+        color: #d4d4d4;
+        padding: 12px;
+        border-radius: 8px;
+        margin-top: 12px;
+      }
+      #sibling-stage {
+        position: relative;
+        padding: 18px;
+        margin-bottom: 16px;
+      }
+      #sibling-white-backdrop {
+        position: absolute;
+        inset: 0;
+        background: #ffffff;
+        z-index: 0;
+        border-radius: 10px;
+      }
+      #sibling-email-pane {
+        position: relative;
+        z-index: 1;
+        background: transparent;
+        color: #222222;
+      }
+      #mid-gray-card {
+        background: #a0a0a0;
+        color: #111111;
+        padding: 14px;
+        border-radius: 8px;
+        margin-bottom: 16px;
+      }
+      #dynamic-theme-region {
+        padding: 14px;
+        border-radius: 8px;
+        background: transparent;
+      }
+    </style>
+  </head>
+  <body>
+    <main role="main">
+      <section id="gmail-white-card">
+        <p id="gmail-email-p">Quarterly budget approved for <a id="gmail-email-link" href="#budget">Finance Operations Portal</a> with updated milestones.</p>
+        <pre id="dark-code-block"><code>const deployTarget = "production-cluster-west";</code></pre>
+      </section>
+      <section id="sibling-stage">
+        <div id="sibling-white-backdrop"></div>
+        <div id="sibling-email-pane">
+          <p id="sibling-email-p">Transparent sibling sheet message body stays crisp dark ink.</p>
+        </div>
+      </section>
+      <section id="mid-gray-card">
+        <p id="mid-gray-p">Silver card surface with dark ink must stay light polarity.</p>
+      </section>
+      <section id="dynamic-theme-region">
+        <p id="dynamic-theme-p">Outer shell paragraph follows host dark or light theme toggles.</p>
+      </section>
+    </main>
+  </body>
+</html>`;
     let serveMutatedArticle = false;
     const server = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -109,6 +205,8 @@ function startStaticServer() {
         res.end(serveMutatedArticle ? articleV2Html : articleV1Html);
       } else if (req.url && req.url.startsWith('/banking-login.html')) {
         res.end(bankingLoginHtml);
+      } else if (req.url && req.url.startsWith('/hybrid-gmail.html')) {
+        res.end(hybridGmailHtml);
       } else {
         res.end(html);
       }
@@ -2344,9 +2442,9 @@ async function main() {
       await note20.locator('.exl-hl-note-delete').click();
       await page.waitForTimeout(200);
 
-      // 20B. Chrome Web Store v1.1.0 release package, popup logo/version & store-assets verification
+      // 20B. Chrome Web Store v1.1.1 release package, popup logo/version & store-assets verification
       const manifestData = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'manifest.json'), 'utf8'));
-      assert.equal(manifestData.version, '1.1.0', `Expected manifest version 1.1.0, got ${manifestData.version}`);
+      assert.equal(manifestData.version, '1.1.1', `Expected manifest version 1.1.1, got ${manifestData.version}`);
       assert.equal('update_url' in manifestData, false, 'manifest.json must not include update_url for Chrome Web Store');
       const warResources = (manifestData.web_accessible_resources || []).flatMap((r) => r.resources || []);
       assert.equal(warResources.includes('img/*'), false, 'web_accessible_resources should not include unused img/*');
@@ -2366,13 +2464,13 @@ async function main() {
         };
       });
       assert.ok(popBrand.hasImg && popBrand.src === 'icons/icon-48.png' && popBrand.loaded, `Expected loaded icons/icon-48.png logo in popup.html header, got ${JSON.stringify(popBrand)}`);
-      assert.equal(popBrand.versionText, 'v1.1.0', `Expected popup.html version badge v1.1.0, got ${popBrand.versionText}`);
+      assert.equal(popBrand.versionText, `v${manifestData.version}`, `Expected popup.html version badge v${manifestData.version}, got ${popBrand.versionText}`);
       await popAuditPage.close();
 
-      const zipPath = path.join(ROOT_DIR, 'dist', 'pena-v1.1.0.zip');
+      const zipPath = path.join(ROOT_DIR, 'dist', `pena-v${manifestData.version}.zip`);
       assert.ok(fs.existsSync(zipPath), `Expected packaged CWS zip at ${zipPath}`);
       const zipStat = fs.statSync(zipPath);
-      assert.ok(zipStat.size > 100 * 1024, `Expected pena-v1.1.0.zip > 100KB, got ${zipStat.size} bytes`);
+      assert.ok(zipStat.size > 100 * 1024, `Expected pena-v${manifestData.version}.zip > 100KB, got ${zipStat.size} bytes`);
 
       const expectedAssets = [
         ['screenshot-1-banner-highlights-sticky.png', 1280, 800],
@@ -3384,6 +3482,720 @@ async function main() {
     } finally {
       if (readerPage) await readerPage.close().catch(() => {});
       if (p3Sp) await p3Sp.close().catch(() => {});
+    }
+
+    // 28. Smart Coexistence Selection-Popup Collision Avoidance (Medium-Style Late Native Popover + Quick-Stamp + Per-Site ⇅ Flip Memory)
+    let p28 = null;
+    try {
+      await sw.evaluate(async () => {
+        await chrome.storage.sync.set({ highlighterStyle: 'pill', highlighterEnabled: true });
+        await chrome.storage.sync.remove(['exl_popup_site_placement']);
+      });
+
+      p28 = await context.newPage();
+      await p28.setViewportSize({ width: 1280, height: 800 });
+      await p28.goto(`${baseUrl}/article-v1.html`, { waitUntil: 'domcontentloaded' });
+      await p28.waitForTimeout(700);
+
+      // Install a simulated Medium.com native selection toolbar (mounts 60ms after pointerup above selection using Top-Layer popover)
+      await p28.evaluate(() => {
+        const pop = document.createElement('div');
+        pop.id = 'medium-native-popover';
+        pop.setAttribute('role', 'toolbar');
+        pop.setAttribute('popover', 'manual');
+        pop.textContent = 'Medium Highlight · Respond · Share';
+        pop.style.cssText = 'position:fixed;margin:0;padding:8px 14px;border:none;border-radius:8px;background:#242424;color:#ffffff;font:600 13px sans-serif;height:40px;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,0.35);';
+        document.body.appendChild(pop);
+
+        window.__mediumPopoverEnabled = true;
+        document.addEventListener('pointerup', () => {
+          if (!window.__mediumPopoverEnabled) return;
+          const sel = window.getSelection();
+          if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+          const r = sel.getRangeAt(0).getBoundingClientRect();
+          setTimeout(() => {
+            if (!window.__mediumPopoverEnabled) return;
+            pop.style.left = `${Math.max(12, Math.round(r.left + r.width / 2 - 115))}px`;
+            pop.style.top = `${Math.max(12, Math.round(r.top - 50))}px`;
+            try { pop.showPopover(); } catch (_) { pop.style.display = 'block'; }
+          }, 60);
+        });
+      });
+
+      // 28A. Morphing Pill auto-flips below selection when Medium's late Top-Layer popup appears above
+      await p28.locator('#art-p2').scrollIntoViewIfNeeded();
+      await triggerSelectionPopup(p28, '#art-p2', 'local archival snapshots preserve');
+      await p28.waitForTimeout(360);
+
+      const pillCoexist = await p28.evaluate(() => {
+        const sel = window.getSelection();
+        const selRect = sel && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
+        const med = document.getElementById('medium-native-popover');
+        const medRect = med ? med.getBoundingClientRect() : null;
+        const host = document.getElementById('pena-highlighter-overlay-host');
+        const popEl = host?.shadowRoot?.querySelector('.ext-popover');
+        const shell = host?.shadowRoot?.querySelector('.pill-shell');
+        const pillRect = shell ? shell.getBoundingClientRect() : null;
+        const overlaps = Boolean(medRect && pillRect &&
+          pillRect.left < medRect.right && pillRect.right > medRect.left &&
+          pillRect.top < medRect.bottom && pillRect.bottom > medRect.top);
+        return {
+          placement: popEl?.dataset?.placement || '',
+          isBelowClass: Boolean(shell?.classList.contains('is-below')),
+          selBottom: selRect?.bottom || 0,
+          pillTop: pillRect?.top || 0,
+          medBottom: medRect?.bottom || 0,
+          overlaps
+        };
+      });
+      assert.equal(pillCoexist.placement, 'below', `Expected Morphing Pill to auto-flip below Medium popover, got ${JSON.stringify(pillCoexist)}`);
+      assert.equal(pillCoexist.isBelowClass, true, 'Expected .pill-shell.is-below class for upward caret');
+      assert.ok(pillCoexist.pillTop >= pillCoexist.selBottom + 6, `Expected Pill below selection (${pillCoexist.pillTop} >= ${pillCoexist.selBottom + 6})`);
+      assert.equal(pillCoexist.overlaps, false, `Pena Pill must not overlap Medium popover: ${JSON.stringify(pillCoexist)}`);
+
+      // 28B. Quick-Stamp also auto-flips below selection with .stamp-caret and zero overlap
+      await sw.evaluate(async () => {
+        await chrome.storage.sync.set({ highlighterStyle: 'stamp' });
+      });
+      await p28.waitForTimeout(220);
+      await triggerSelectionPopup(p28, '#art-p3', 'word-level differences');
+      await p28.waitForTimeout(360);
+
+      const stampCoexist = await p28.evaluate(() => {
+        const hl = document.querySelector('#art-p3 .exl-hl-highlight');
+        const hlRect = hl ? hl.getBoundingClientRect() : null;
+        const med = document.getElementById('medium-native-popover');
+        const medRect = med ? med.getBoundingClientRect() : null;
+        const host = document.getElementById('pena-highlighter-overlay-host');
+        const popEl = host?.shadowRoot?.querySelector('.ext-popover');
+        const toast = host?.shadowRoot?.querySelector('.stamp-toast');
+        const caret = host?.shadowRoot?.querySelector('.stamp-caret');
+        const toastRect = toast ? toast.getBoundingClientRect() : null;
+        const overlaps = Boolean(medRect && toastRect &&
+          toastRect.left < medRect.right && toastRect.right > medRect.left &&
+          toastRect.top < medRect.bottom && toastRect.bottom > medRect.top);
+        return {
+          placement: popEl?.dataset?.placement || '',
+          isBelowClass: Boolean(toast?.classList.contains('is-below')),
+          hasCaret: Boolean(caret),
+          hlBottom: hlRect?.bottom || 0,
+          toastTop: toastRect?.top || 0,
+          overlaps
+        };
+      });
+      assert.equal(stampCoexist.placement, 'below', `Expected Quick-Stamp to auto-flip below Medium popover, got ${JSON.stringify(stampCoexist)}`);
+      assert.equal(stampCoexist.isBelowClass && stampCoexist.hasCaret, true, `Expected .stamp-toast.is-below with .stamp-caret: ${JSON.stringify(stampCoexist)}`);
+      assert.ok(stampCoexist.toastTop >= stampCoexist.hlBottom + 6, `Expected Quick-Stamp below highlight (${stampCoexist.toastTop} >= ${stampCoexist.hlBottom + 6})`);
+      assert.equal(stampCoexist.overlaps, false, `Quick-Stamp must not overlap Medium popover: ${JSON.stringify(stampCoexist)}`);
+
+      // Undo the Quick-Stamp highlight
+      await p28.locator('#pena-highlighter-overlay-host .stamp-toast [data-action="undo"]').click();
+      await p28.waitForTimeout(200);
+
+      // 28C. Per-site ⇅ Flip memory persists across reload even without an obstacle
+      await sw.evaluate(async () => {
+        await chrome.storage.sync.set({ highlighterStyle: 'pill' });
+      });
+      await p28.evaluate(() => {
+        window.__mediumPopoverEnabled = false;
+        const med = document.getElementById('medium-native-popover');
+        if (med) {
+          try { med.hidePopover(); } catch (_) {}
+          med.remove();
+        }
+      });
+      await p28.waitForTimeout(220);
+
+      await triggerSelectionPopup(p28, '#art-p2', 'clean offline reading copy');
+      await p28.waitForTimeout(200);
+      const beforeFlip = await p28.evaluate(() => document.getElementById('pena-highlighter-overlay-host')?.shadowRoot?.querySelector('.ext-popover')?.dataset?.placement);
+      assert.equal(beforeFlip, 'above', `Expected default placement above when clear, got "${beforeFlip}"`);
+
+      await p28.locator('#pena-highlighter-overlay-host [data-action="flip-placement"]').click();
+      await p28.waitForTimeout(220);
+      const afterFlip = await p28.evaluate(() => document.getElementById('pena-highlighter-overlay-host')?.shadowRoot?.querySelector('.ext-popover')?.dataset?.placement);
+      assert.equal(afterFlip, 'below', `Expected immediate flip to below after clicking ⇅, got "${afterFlip}"`);
+
+      const savedSitePref = await sw.evaluate(async () => {
+        const res = await chrome.storage.sync.get(['exl_popup_site_placement']);
+        return res.exl_popup_site_placement || {};
+      });
+      assert.equal(savedSitePref['127.0.0.1'], 'below', `Expected per-site placement "below" persisted for 127.0.0.1, got ${JSON.stringify(savedSitePref)}`);
+
+      // Reload page and confirm Pena remembers 'below' from frame 0
+      await p28.reload({ waitUntil: 'domcontentloaded' });
+      await p28.waitForTimeout(650);
+      await triggerSelectionPopup(p28, '#art-p2', 'clean offline reading copy');
+      await p28.waitForTimeout(180);
+      const afterReloadPlacement = await p28.evaluate(() => document.getElementById('pena-highlighter-overlay-host')?.shadowRoot?.querySelector('.ext-popover')?.dataset?.placement);
+      assert.equal(afterReloadPlacement, 'below', `Expected persisted below placement after reload, got "${afterReloadPlacement}"`);
+
+      await sw.evaluate(async () => {
+        await chrome.storage.sync.remove(['exl_popup_site_placement']);
+      });
+
+      record('28. Smart Coexistence Selection-Popup Collision Avoidance (Medium Popover, Quick-Stamp & Per-Site ⇅ Flip)', true);
+    } catch (err) {
+      record('28. Smart Coexistence Selection-Popup Collision Avoidance (Medium Popover, Quick-Stamp & Per-Site ⇅ Flip)', false, err.message);
+    } finally {
+      if (p28) await p28.close().catch(() => {});
+    }
+
+    // 29. Video Studio Mode (#cp-v3-studio-modal): Tools, Inline Text, Time Windows, Even Crop, Shots Bridge, GIF89a, Save Copy & Zero Double-Burn Update
+    let sp29 = null;
+    let studioTab = null;
+    try {
+      // 29A. Strict MV3 CSP & Non-Blocking UI Static Audit on Video Studio files
+      const vpHtmlSrc = fs.readFileSync(path.join(ROOT_DIR, 'video-player.html'), 'utf8');
+      const vsJsSrc = fs.readFileSync(path.join(ROOT_DIR, 'modules', 'videoStudio.js'), 'utf8');
+      assert.equal(/\son(?:click|input|change|keydown)\s*=/i.test(vpHtmlSrc), false, 'video-player.html must contain 0 inline event handlers');
+      assert.equal(/\b(?:window\.)?(?:prompt|confirm)\s*\(/.test(vsJsSrc), false, 'modules/videoStudio.js must not call blocking prompt() or confirm()');
+
+      // 29B. Open Side Panel Videos tab, verify auto-open setting, synthesize a genuine multi-frame WebM Blob into LocalDb
+      sp29 = await context.newPage();
+      await sp29.goto(`chrome-extension://${extId}/sidepanel.html?tab=recorded`, { waitUntil: 'domcontentloaded' });
+      await sp29.waitForTimeout(350);
+
+      const autoToggle = sp29.locator('#toggle-auto-video-studio');
+      assert.equal(await autoToggle.count(), 1, 'Expected #toggle-auto-video-studio checkbox in Videos tab');
+      await autoToggle.check();
+      await sp29.waitForTimeout(200);
+      const savedAutoPref = await sw.evaluate(async () => (await chrome.storage.sync.get(['exl_video_studio_prefs'])).exl_video_studio_prefs);
+      assert.equal(savedAutoPref?.autoOpenOnStop, true, `Expected exl_video_studio_prefs.autoOpenOnStop=true, got ${JSON.stringify(savedAutoPref)}`);
+      await autoToggle.uncheck();
+      await sp29.waitForTimeout(150);
+
+      const seededId = `rec_studio_${Date.now()}`;
+      const seededKey = await sp29.evaluate(async (recId) => {
+        const c = document.createElement('canvas');
+        c.width = 320;
+        c.height = 180;
+        const ctx = c.getContext('2d');
+        const stream = c.captureStream(24);
+        const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : 'video/webm';
+        const mr = new MediaRecorder(stream, { mimeType: mime });
+        const chunks = [];
+        mr.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+        const stopped = new Promise((r) => { mr.onstop = r; });
+        mr.start(100);
+        let frame = 0;
+        const timer = setInterval(() => {
+          ctx.fillStyle = frame % 2 === 0 ? '#1e1b4b' : '#312e81';
+          ctx.fillRect(0, 0, 320, 180);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillRect(20 + (frame * 14) % 240, 50, 48, 48);
+          frame += 1;
+        }, 45);
+        await new Promise((r) => setTimeout(r, 950));
+        clearInterval(timer);
+        mr.stop();
+        await stopped;
+        stream.getTracks().forEach((t) => t.stop());
+
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        const poster = c.toDataURL('image/jpeg', 0.7);
+        const url = 'http://127.0.0.1/video-studio-test';
+        await LocalDb.saveRecordingBlob({
+          id: recId,
+          blob,
+          poster,
+          timestamp: Date.now(),
+          url,
+          durationMs: 1000,
+          sizeBytes: blob.size,
+          mimeType: 'video/webm',
+          fileExt: 'webm',
+          layerId: 'default'
+        });
+        const storageKey = `exl_recordings_v1_default_http___127_0_0_1_video_studio_test_${recId}`;
+        await chrome.storage.local.set({
+          [storageKey]: {
+            id: recId,
+            title: 'Studio E2E Source Clip',
+            poster,
+            timestamp: Date.now(),
+            url,
+            durationMs: 1000,
+            sizeBytes: blob.size,
+            mimeType: 'video/webm',
+            fileExt: 'webm',
+            layerId: 'default',
+            hasIdbBlob: true
+          }
+        });
+        return storageKey;
+      }, seededId);
+
+      await sp29.waitForTimeout(400);
+      const studioCard = sp29.locator(`.recording-card[data-recording-id="${seededId}"]`);
+      await studioCard.waitFor({ state: 'visible', timeout: 5000 });
+      const editStudioBtn = studioCard.locator('[data-act="edit-studio"]');
+      assert.equal(await editStudioBtn.count(), 1, 'Expected Edit in Video Studio button on Side Panel Videos card');
+      assert.equal(await editStudioBtn.locator('svg').count(), 1, 'Expected monochrome SVG icon on Edit in Video Studio button');
+
+      // Launch Video Studio tab via Side Panel card
+      const studioErrors = [];
+      const [openedTab] = await Promise.all([
+        context.waitForEvent('page', { timeout: 6000 }),
+        editStudioBtn.click()
+      ]);
+      studioTab = openedTab;
+      studioTab.on('pageerror', (e) => studioErrors.push(e.message));
+      studioTab.on('console', (m) => { if (m.type() === 'error') studioErrors.push(m.text()); });
+      await studioTab.waitForLoadState('domcontentloaded');
+      await studioTab.waitForSelector('#cp-v3-studio-modal.open', { state: 'visible', timeout: 8000 });
+      await studioTab.waitForTimeout(450);
+
+      // 29C. Exercise Arrow, Callout, Inline Text (no prompt), Per-Shape Time Range, Blur PII, and Even-Dimension Video Crop
+      const canvasBox = await studioTab.locator('#cp-v3-main-canvas').boundingBox();
+      assert.ok(canvasBox && canvasBox.width > 100 && canvasBox.height > 60, 'Expected visible #cp-v3-main-canvas');
+
+      // Draw Arrow
+      await studioTab.locator('#cp-v3-studio-modal [data-tool="arrow"]').click();
+      await studioTab.mouse.move(canvasBox.x + 30, canvasBox.y + 30);
+      await studioTab.mouse.down();
+      await studioTab.mouse.move(canvasBox.x + 120, canvasBox.y + 70, { steps: 4 });
+      await studioTab.mouse.up();
+
+      // Stamp Callout ①
+      await studioTab.locator('#cp-v3-studio-modal [data-tool="callout"]').click();
+      await studioTab.mouse.click(canvasBox.x + 160, canvasBox.y + 60);
+
+      // Insert Inline Text without blocking prompt()
+      let promptTriggered = false;
+      studioTab.on('dialog', (d) => { promptTriggered = true; d.dismiss().catch(() => {}); });
+      await studioTab.locator('#cp-v3-studio-modal [data-tool="text"]').click();
+      await studioTab.mouse.click(canvasBox.x + 80, canvasBox.y + 110);
+      await studioTab.waitForSelector('#cp-v3-inline-text-wrap.visible', { state: 'visible', timeout: 3000 });
+      await studioTab.locator('#inp-cp-v3-inline-text').fill('Studio Inline Note');
+      await studioTab.locator('#inp-cp-v3-inline-text').press('Enter');
+      await studioTab.waitForTimeout(150);
+      assert.equal(promptTriggered, false, 'Text tool must use inline input instead of window.prompt()');
+
+      // Set Per-Shape Time Range on the selected Text shape
+      await studioTab.waitForSelector('#cp-v3-shape-timing.visible', { state: 'visible', timeout: 3000 });
+      await studioTab.locator('#btn-cp-v3-shape-range').click();
+      await studioTab.locator('#btn-cp-v3-shape-plus3').click();
+      await studioTab.waitForTimeout(120);
+
+      // Draw Blur PII box and verify Blur subbar
+      await studioTab.locator('#cp-v3-studio-modal [data-tool="blur"]').click();
+      await studioTab.waitForSelector('#cp-v3-subbar.visible', { state: 'visible', timeout: 2000 });
+      await studioTab.mouse.move(canvasBox.x + 200, canvasBox.y + 80);
+      await studioTab.mouse.down();
+      await studioTab.mouse.move(canvasBox.x + 270, canvasBox.y + 130, { steps: 4 });
+      await studioTab.mouse.up();
+
+      const shapesCheck = await studioTab.evaluate(() => ({
+        count: window.PenaVideoStudio.shapes.length,
+        hasInlineText: window.PenaVideoStudio.shapes.some((s) => s.tool === 'text' && s.text === 'Studio Inline Note' && s.timeMode === 'range'),
+        hasBlur: window.PenaVideoStudio.shapes.some((s) => s.tool === 'blur'),
+        hasCallout: window.PenaVideoStudio.shapes.some((s) => s.tool === 'callout' && s.number === 1)
+      }));
+      assert.equal(shapesCheck.count, 4, `Expected 4 shapes (arrow, callout, text, blur), got ${JSON.stringify(shapesCheck)}`);
+      assert.ok(shapesCheck.hasInlineText && shapesCheck.hasBlur && shapesCheck.hasCallout, `Unexpected shapes state: ${JSON.stringify(shapesCheck)}`);
+
+      // Crop Video & verify even pixel dimensions
+      await studioTab.locator('#cp-v3-studio-modal [data-tool="crop"]').click();
+      await studioTab.mouse.move(canvasBox.x + 20, canvasBox.y + 15);
+      await studioTab.mouse.down();
+      await studioTab.mouse.move(canvasBox.x + 225, canvasBox.y + 143, { steps: 4 });
+      await studioTab.mouse.up();
+      await studioTab.waitForSelector('#cp-v3-crop-bar.visible', { state: 'visible', timeout: 3000 });
+      await studioTab.locator('#btn-cp-v3-apply-crop').click();
+      await studioTab.waitForTimeout(150);
+
+      const cropCheck = await studioTab.evaluate(() => {
+        const c = document.getElementById('cp-v3-main-canvas');
+        return { w: c.width, h: c.height, evenW: c.width % 2 === 0, evenH: c.height % 2 === 0, hasCrop: Boolean(window.PenaVideoStudio.videoCrop) };
+      });
+      assert.ok(cropCheck.hasCrop && cropCheck.evenW && cropCheck.evenH && cropCheck.w < 320, `Expected even-aligned cropped canvas < 320px wide, got ${JSON.stringify(cropCheck)}`);
+
+      // 29D. Save Frame to Shots + Save Motion-JPEG Storyboard to Shots + GIF89a + Save as Copy + Update Original (Zero Double-Burn)
+      await studioTab.locator('#btn-cp-v3-save-frame-shot').click();
+      await studioTab.waitForTimeout(350);
+
+      await studioTab.locator('#cp-v3-format-bar [data-format="jpeg"]').click();
+      await studioTab.locator('#btn-cp-v3-save-copy').click();
+      await studioTab.waitForSelector('#cp-v3-busy-overlay.visible', { state: 'detached', timeout: 10000 }).catch(() => {});
+      await studioTab.waitForTimeout(450);
+
+      const shotsSaved = await sw.evaluate(async () => {
+        const all = await chrome.storage.local.get(null);
+        const shots = Object.entries(all).filter(([k]) => k.startsWith('exl_screenshots_v1_')).map(([k, v]) => ({ key: k, ...v }));
+        return {
+          frameShot: shots.find((s) => s.captureMode === 'video-frame') || null,
+          stripShot: shots.find((s) => s.captureMode === 'video-storyboard') || null
+        };
+      });
+      assert.ok(shotsSaved.frameShot && shotsSaved.frameShot.dataUrl?.startsWith('data:image/png'), 'Expected Save Frame to Shots to persist video-frame PNG');
+      assert.ok(shotsSaved.stripShot && shotsSaved.stripShot.dataUrl?.startsWith('data:image/jpeg'), 'Expected Motion Strip save to persist video-storyboard JPEG');
+
+      // Verify GIF89a export directly from Video Studio
+      const studioGifValid = await studioTab.evaluate(async () => {
+        const blob = await window.PenaVideoStudio.encodeVideoToGifBlob();
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        const hdr = String.fromCharCode(...buf.slice(0, 6));
+        return hdr === 'GIF89a' && buf[buf.length - 1] === 0x3b && buf.length > 200;
+      });
+      assert.equal(studioGifValid, true, 'Expected Video Studio GIF export to produce valid GIF89a binary');
+
+      // Save as New Copy (WebM) -> preserves original + creates new LocalDb & storage copy
+      await studioTab.locator('#cp-v3-format-bar [data-format="webm"]').click();
+      await studioTab.locator('#btn-cp-v3-save-copy').click();
+      await studioTab.waitForTimeout(80);
+      await studioTab.waitForFunction(() => !window.PenaVideoStudio.isEncoding, { timeout: 20000 });
+      await studioTab.waitForTimeout(250);
+      const copyLastErr = await studioTab.evaluate(() => window.PenaVideoStudio.lastError || null);
+      assert.equal(copyLastErr, null, `Save as Copy recorded error: ${copyLastErr}`);
+
+      const copyCheck = await sw.evaluate(async (origId) => {
+        const all = await chrome.storage.local.get(null);
+        const recs = Object.entries(all).filter(([k]) => k.startsWith('exl_recordings_v1_')).map(([k, v]) => ({ key: k, ...v }));
+        const copy = recs.find((r) => r.editedFromId === origId);
+        const orig = recs.find((r) => r.id === origId);
+        const copyIdb = copy ? await LocalDb.getRecordingBlob(copy.id) : null;
+        return {
+          hasOrig: Boolean(orig),
+          copyKey: copy?.key || null,
+          copyId: copy?.id || null,
+          copyHasBlob: Boolean(copyIdb && copyIdb.blob instanceof Blob && copyIdb.blob.size > 0),
+          copyHasPoster: Boolean(copy?.poster && copy.poster.startsWith('data:image/jpeg'))
+        };
+      }, seededId);
+      assert.ok(copyCheck.hasOrig && copyCheck.copyId && copyCheck.copyHasBlob && copyCheck.copyHasPoster, `Save as Copy check failed: ${JSON.stringify(copyCheck)}`);
+
+      // Update Original (WebM) -> updates original in-place and resets shapes/crop to prevent double-burn
+      await studioTab.locator('#btn-cp-v3-overwrite').click();
+      await studioTab.waitForTimeout(80);
+      await studioTab.waitForFunction(() => !window.PenaVideoStudio.isEncoding, { timeout: 20000 });
+      await studioTab.waitForTimeout(250);
+      const overwriteLastErr = await studioTab.evaluate(() => window.PenaVideoStudio.lastError || null);
+      assert.equal(overwriteLastErr, null, `Update Original recorded error: ${overwriteLastErr}`);
+
+      const overwriteCheck = await studioTab.evaluate(() => ({
+        shapesAfterOverwrite: window.PenaVideoStudio.shapes.length,
+        cropAfterOverwrite: window.PenaVideoStudio.videoCrop
+      }));
+      assert.equal(overwriteCheck.shapesAfterOverwrite, 0, 'Update Original must clear shapes after baking to prevent double-burn');
+      assert.equal(overwriteCheck.cropAfterOverwrite, null, 'Update Original must clear videoCrop after baking');
+
+      // Verify Side Panel Shots tab live-synced the video-frame & video-storyboard captures
+      await sp29.locator('#tab-captured').click();
+      await sp29.waitForTimeout(300);
+      const spShotText = await sp29.locator('#captured-list').innerText();
+      assert.ok(spShotText.includes('video-storyboard') || spShotText.includes('Storyboard'), `Expected live-synced Storyboard card in Side Panel Shots, got "${spShotText.slice(0, 160)}"`);
+
+      assert.equal(studioErrors.length, 0, `Video Studio threw errors: ${studioErrors.join('; ')}`);
+
+      // Clean up test recordings & screenshots
+      await sw.evaluate(async ({ origKey, origId, copyKey, copyId, frameKey, stripKey }) => {
+        const toRemove = [origKey, copyKey, frameKey, stripKey].filter(Boolean);
+        if (toRemove.length) await chrome.storage.local.remove(toRemove);
+        if (origId) await LocalDb.deleteRecordingBlob(origId).catch(() => {});
+        if (copyId) await LocalDb.deleteRecordingBlob(copyId).catch(() => {});
+      }, {
+        origKey: seededKey,
+        origId: seededId,
+        copyKey: copyCheck.copyKey,
+        copyId: copyCheck.copyId,
+        frameKey: shotsSaved.frameShot?.key || null,
+        stripKey: shotsSaved.stripShot?.key || null
+      });
+
+      record('29. Video Studio Mode (#cp-v3-studio-modal): Tools, Inline Text, Time Windows, Even Crop, Shots Bridge, GIF89a & Save Copy/Overwrite', true);
+    } catch (err) {
+      record('29. Video Studio Mode (#cp-v3-studio-modal): Tools, Inline Text, Time Windows, Even Crop, Shots Bridge, GIF89a & Save Copy/Overwrite', false, err.message);
+    } finally {
+      if (studioTab) await studioTab.close().catch(() => {});
+      if (sp29) await sp29.close().catch(() => {});
+    }
+
+    // 30. Enhanced Safe Browsing & MV3 Security Hardening (v1.1.1):
+    // Strict outbound-blocked CSP, dataUrlToBlob/isSafeHttpOrExtUrl, XSS sink escaping,
+    // zero blocking confirm() with Undo restore, hidden .ai-tools, and SW recording state mutex
+    let sp30 = null;
+    try {
+      const m30 = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'manifest.json'), 'utf8'));
+      const csp30 = m30.content_security_policy?.extension_pages || '';
+      assert.ok(csp30.includes("connect-src 'self' data: blob:"), `Expected strict connect-src in CSP, got "${csp30}"`);
+      assert.ok(csp30.includes("object-src 'none'"), `Expected object-src 'none' in CSP, got "${csp30}"`);
+      assert.ok(csp30.includes("base-uri 'none'"), `Expected base-uri 'none' in CSP, got "${csp30}"`);
+      assert.ok(csp30.includes("form-action 'none'"), `Expected form-action 'none' in CSP, got "${csp30}"`);
+      assert.ok(csp30.includes("frame-ancestors 'none'"), `Expected frame-ancestors 'none' in CSP, got "${csp30}"`);
+
+      const xssHlId = `hl_xss_test_${Date.now()}`;
+      const xssUrl = 'https://example.com/?q=<img src=x onerror="window.__penaXss=1">';
+      const xssKey = `exl_highlights_v2_default_${xssUrl}`;
+      await sw.evaluate(async ({ k, id, url }) => {
+        await chrome.storage.local.set({
+          [k]: [{
+            id,
+            text: 'Safe highlight quote with <script>window.__penaXss=2</script>',
+            colorId: 4,
+            colorKey: 'amber',
+            url,
+            layerId: 'default',
+            timestamp: Date.now()
+          }]
+        });
+      }, { k: xssKey, id: xssHlId, url: xssUrl });
+
+      sp30 = await context.newPage();
+      let dialogTriggered30 = false;
+      sp30.on('dialog', (d) => { dialogTriggered30 = true; d.dismiss().catch(() => {}); });
+      await sp30.goto(`chrome-extension://${extId}/sidepanel.html`);
+      await sp30.waitForLoadState('domcontentloaded');
+      await sp30.waitForTimeout(300);
+
+      // 30a. Verify CSP blocks outbound https:// fetch while permitting 'self' local asset
+      const cspProbe = await sp30.evaluate(async () => {
+        let externalBlocked = false;
+        try {
+          await fetch('https://example.com/pena-csp-probe');
+        } catch (_) {
+          externalBlocked = true;
+        }
+        const selfRes = await fetch(chrome.runtime.getURL('preact-modules/lib/countries-110m.json'));
+        const selfOk = selfRes.ok;
+
+        const pngBlob = PenaV2.dataUrlToBlob('data:image/png;base64,iVBORw0KGgo=', /^image\//i);
+        const webmBlob = PenaV2.dataUrlToBlob('data:video/webm;codecs=vp9,opus;base64,GkXfo0Ag', /^video\//i);
+        let nonDataRejected = false;
+        try {
+          PenaV2.dataUrlToBlob('https://evil.example/beacon.png', /^image\//i);
+        } catch (_) {
+          nonDataRejected = true;
+        }
+        return {
+          externalBlocked,
+          selfOk,
+          pngBlobOk: pngBlob instanceof Blob && pngBlob.type === 'image/png' && pngBlob.size === 8 && webmBlob instanceof Blob && webmBlob.type === 'video/webm' && webmBlob.size === 6,
+          nonDataRejected,
+          httpAllowed: PenaV2.isSafeHttpOrExtUrl('https://example.com/article'),
+          jsBlocked: !PenaV2.isSafeHttpOrExtUrl('javascript:alert(1)'),
+          fileBlocked: !PenaV2.isSafeHttpOrExtUrl('file:///etc/passwd'),
+          cssFallback: PenaV2.isSafeCssColor('red; background:url(https://evil.example)') === '#fde047',
+          aiHidden: document.querySelector('.ai-tools')?.classList.contains('hidden') === true
+        };
+      });
+      assert.equal(cspProbe.externalBlocked, true, 'CSP connect-src must block outbound https:// fetch from extension pages');
+      assert.equal(cspProbe.selfOk, true, 'CSP connect-src must still permit self-origin countries-110m.json');
+      assert.equal(cspProbe.pngBlobOk, true, 'PenaV2.dataUrlToBlob must decode valid PNG data URLs');
+      assert.equal(cspProbe.nonDataRejected, true, 'PenaV2.dataUrlToBlob must reject non-data URLs');
+      assert.equal(cspProbe.httpAllowed && cspProbe.jsBlocked && cspProbe.fileBlocked, true, `URL allowlist check failed: ${JSON.stringify(cspProbe)}`);
+      assert.equal(cspProbe.cssFallback, true, 'PenaV2.isSafeCssColor must reject CSS injection values');
+      assert.equal(cspProbe.aiHidden, true, '.ai-tools must remain hidden when Chrome Built-in AI is unavailable');
+
+      // 30b. Verify XSS payload renders inertly and Undo delete works with 0 blocking confirm() dialogs
+      await sp30.locator('#tab-highlights').click();
+      await sp30.locator('#highlights-scope').selectOption('all');
+      await sp30.waitForTimeout(300);
+
+      const xssCheck = await sp30.evaluate((id) => {
+        const card = document.querySelector(`.hl-card[data-highlight-id="${id}"]`);
+        return {
+          cardFound: Boolean(card),
+          xssRan: Boolean(window.__penaXss),
+          injectedImgs: card ? card.querySelectorAll('img').length : -1
+        };
+      }, xssHlId);
+      assert.equal(xssCheck.cardFound, true, 'Seeded XSS test highlight card should render in Side Panel');
+      assert.equal(xssCheck.xssRan, false, 'Crafted XSS payload in highlight URL/text must never execute');
+      assert.equal(xssCheck.injectedImgs, 0, 'Crafted <img> tag in highlight URL must be escaped as text');
+
+      await sp30.locator(`.hl-card[data-highlight-id="${xssHlId}"] .btn-hl-del`).click();
+      await sp30.waitForTimeout(250);
+      assert.equal(dialogTriggered30, false, 'Deleting a highlight in Side Panel must not trigger blocking window.confirm()');
+
+      const deletedState = await sw.evaluate(async (k) => {
+        const res = await chrome.storage.local.get([k]);
+        return Array.isArray(res[k]) ? res[k].length : -1;
+      }, xssKey);
+      assert.equal(deletedState, 0, 'Highlight should be deleted immediately before Undo');
+
+      await sp30.locator('#sp-status-toast button', { hasText: 'Undo' }).click();
+      await sp30.waitForTimeout(250);
+      const restoredState = await sw.evaluate(async (k) => {
+        const res = await chrome.storage.local.get([k]);
+        return Array.isArray(res[k]) ? res[k].length : -1;
+      }, xssKey);
+      assert.equal(restoredState, 1, 'Clicking Undo on non-blocking delete toast must restore highlight');
+
+      // 30c. Verify SW recording transition mutex rejects concurrent START_TAB_RECORDING
+      await sw.evaluate(async () => {
+        await chrome.storage.session.set({ penaRecordingState: { state: 'starting', updatedAt: Date.now() } });
+      });
+      const lockResp = await sp30.evaluate(async () => {
+        return await chrome.runtime.sendMessage({ type: 'START_TAB_RECORDING', tabId: 1 });
+      });
+      assert.equal(lockResp?.success, false, 'Concurrent START_TAB_RECORDING while starting must be rejected');
+      assert.equal(lockResp?.fallbackAllowed, false, 'Rejected concurrent START_TAB_RECORDING should not trigger fallback dialog');
+
+      await sw.evaluate(async (k) => {
+        await chrome.storage.session.set({ penaRecordingState: { state: 'idle', updatedAt: Date.now() } });
+        await chrome.storage.local.remove([k]);
+      }, xssKey);
+
+      record('30. Enhanced Safe Browsing & MV3 Security Hardening (v1.1.1): Outbound CSP, Zero-Fetch Blob, XSS Escaping, Undo Delete & SW Lock', true);
+    } catch (err) {
+      record('30. Enhanced Safe Browsing & MV3 Security Hardening (v1.1.1): Outbound CSP, Zero-Fetch Blob, XSS Escaping, Undo Delete & SW Lock', false, err.message);
+    } finally {
+      if (sp30) await sp30.close().catch(() => {});
+    }
+
+    // 31. Gmail & Hybrid-Surface Per-Highlight Polarity, WCAG Contrast Guard & Dynamic Host Theme Sync
+    let hybridPage = null;
+    try {
+      const hybridUrl = `${baseUrl}/hybrid-gmail.html`;
+      await sw.evaluate(async () => {
+        await chrome.storage.sync.set({
+          highlighterStyle: 'pill',
+          tm_global_mode: 'auto',
+          tm_site_overrides: {},
+          hl_palette_polarity_overrides: {}
+        });
+      });
+
+      hybridPage = await context.newPage();
+      await hybridPage.goto(hybridUrl, { waitUntil: 'domcontentloaded' });
+      await hybridPage.waitForTimeout(700);
+
+      const triggerHighlight = async (selector, phrase) => {
+        await selectPhrase(hybridPage, selector, phrase);
+        await hybridPage.evaluate(() => {
+          const sel = window.getSelection();
+          const rect = sel.getRangeAt(0).getBoundingClientRect();
+          document.dispatchEvent(new PointerEvent('pointerup', {
+            bubbles: true,
+            clientX: rect.left + 20,
+            clientY: rect.top + 6
+          }));
+        });
+        await hybridPage.waitForSelector('#pena-highlighter-overlay-host [data-action="color"][data-color="amber"]', { state: 'visible', timeout: 5000 });
+        const swatch = hybridPage.locator('#pena-highlighter-overlay-host [data-action="color"][data-color="amber"]').first();
+        await swatch.click();
+        await hybridPage.waitForTimeout(220);
+      };
+
+      // 31a. Highlight black body text & blue link inside white Gmail card on dark outer #202124 shell
+      await triggerHighlight('#gmail-email-p', 'Quarterly budget approved');
+      await triggerHighlight('#gmail-email-link', 'Finance Operations Portal');
+      // 31b. Highlight inside dark <pre><code> nested inside the white Gmail card
+      await triggerHighlight('#dark-code-block', 'production-cluster-west');
+      // 31c. Highlight inside transparent email pane over sibling white backdrop (occluded dark body guard)
+      await triggerHighlight('#sibling-email-p', 'Transparent sibling sheet');
+      // 31d. Highlight inside mid-light silver card (#A0A0A0, lum ~0.35, dark ink)
+      await triggerHighlight('#mid-gray-p', 'Silver card surface');
+      // 31e. Highlight inside outer dark shell region to verify live host-theme toggle later
+      await triggerHighlight('#dynamic-theme-p', 'Outer shell paragraph');
+
+      const inspectSpan = async (containerSel) => {
+        return await hybridPage.evaluate((sel) => {
+          const span = document.querySelector(`${sel} .exl-hl-highlight`);
+          if (!span) return null;
+          const cs = getComputedStyle(span);
+          const parseRgb = (s) => {
+            const m = s.match(/rgba?\(\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\s*\)/i);
+            return m ? { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] !== undefined ? Number(m[4]) : 1 } : null;
+          };
+          const relLum = ({ r, g, b }) => {
+            const lin = (c) => {
+              const v = c / 255;
+              return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+          };
+          const fg = parseRgb(cs.color);
+          const bg = parseRgb(cs.backgroundColor);
+          return {
+            polarity: span.dataset.hlPolarity || '',
+            color: cs.color,
+            bg: cs.backgroundColor,
+            fgLum: fg ? relLum(fg) : -1,
+            bgAlpha: bg ? bg.a : -1,
+            inlineColor: span.style.color || ''
+          };
+        }, containerSel);
+      };
+
+      const gmailSpan = await inspectSpan('#gmail-email-p');
+      assert.ok(gmailSpan, 'Expected highlight span in #gmail-email-p');
+      assert.equal(gmailSpan.polarity, 'light', `Gmail white card must detect light polarity, got ${JSON.stringify(gmailSpan)}`);
+      assert.ok(gmailSpan.fgLum < 0.15, `Gmail white card text must stay dark (NOT white #F8FAFC), got ${JSON.stringify(gmailSpan)}`);
+      assert.equal(gmailSpan.bgAlpha, 1, `Gmail light highlight must use solid pastel background, got ${JSON.stringify(gmailSpan)}`);
+
+      const linkSpan = await inspectSpan('#gmail-email-link');
+      assert.ok(linkSpan, 'Expected highlight span in #gmail-email-link');
+      assert.equal(linkSpan.polarity, 'light', `Gmail link must detect light polarity, got ${JSON.stringify(linkSpan)}`);
+      assert.equal(linkSpan.color, 'rgb(17, 85, 204)', `Gmail blue link color #1155cc should be preserved, got ${JSON.stringify(linkSpan)}`);
+
+      const codeSpan = await inspectSpan('#dark-code-block');
+      assert.ok(codeSpan, 'Expected highlight span in #dark-code-block');
+      assert.equal(codeSpan.polarity, 'dark', `Dark <pre> block inside white card must detect dark polarity, got ${JSON.stringify(codeSpan)}`);
+      assert.ok(codeSpan.fgLum > 0.60, `Dark <pre> highlight text must stay bright/readable, got ${JSON.stringify(codeSpan)}`);
+      assert.ok(codeSpan.bgAlpha < 0.5 && codeSpan.bgAlpha > 0.2, `Dark <pre> highlight should use translucent dark-mode backdrop, got ${JSON.stringify(codeSpan)}`);
+
+      const siblingSpan = await inspectSpan('#sibling-email-p');
+      assert.ok(siblingSpan, 'Expected highlight span in #sibling-email-p');
+      assert.equal(siblingSpan.polarity, 'light', `Transparent email over sibling white sheet must detect light via occluded-shell guard, got ${JSON.stringify(siblingSpan)}`);
+      assert.ok(siblingSpan.fgLum < 0.15, `Sibling white sheet text must remain dark, got ${JSON.stringify(siblingSpan)}`);
+
+      const midGraySpan = await inspectSpan('#mid-gray-p');
+      assert.ok(midGraySpan, 'Expected highlight span in #mid-gray-p');
+      assert.equal(midGraySpan.polarity, 'light', `Mid-light #A0A0A0 card with dark ink must detect light polarity, got ${JSON.stringify(midGraySpan)}`);
+      assert.ok(midGraySpan.fgLum < 0.15, `Mid-light card text must remain dark, got ${JSON.stringify(midGraySpan)}`);
+
+      const outerBefore = await inspectSpan('#dynamic-theme-p');
+      assert.ok(outerBefore, 'Expected highlight span in #dynamic-theme-p');
+      assert.equal(outerBefore.polarity, 'dark', `Outer dark shell highlight should start dark, got ${JSON.stringify(outerBefore)}`);
+
+      // 31f. Reload page and verify persisted highlights restore with their exact per-container polarities
+      await hybridPage.reload({ waitUntil: 'domcontentloaded' });
+      await hybridPage.waitForTimeout(800);
+      const gmailReloaded = await inspectSpan('#gmail-email-p');
+      const codeReloaded = await inspectSpan('#dark-code-block');
+      assert.equal(gmailReloaded?.polarity, 'light', `Reloaded Gmail white card highlight must stay light, got ${JSON.stringify(gmailReloaded)}`);
+      assert.ok(gmailReloaded && gmailReloaded.fgLum < 0.15, `Reloaded Gmail highlight must keep dark text, got ${JSON.stringify(gmailReloaded)}`);
+      assert.equal(codeReloaded?.polarity, 'dark', `Reloaded dark <pre> highlight must stay dark, got ${JSON.stringify(codeReloaded)}`);
+      assert.ok(codeReloaded && codeReloaded.fgLum > 0.60, `Reloaded dark <pre> highlight must keep light text, got ${JSON.stringify(codeReloaded)}`);
+
+      // Confirm zero false ThemeMismatchPrompt card appeared on hybrid page
+      const falsePromptCount = await hybridPage.evaluate(() => {
+        const host = document.querySelector('[data-tm-prompt-host]');
+        return host?.shadowRoot?.querySelectorAll('.tm-card').length || 0;
+      });
+      assert.equal(falsePromptCount, 0, 'Hybrid Gmail page must not trigger false ThemeMismatchPrompt');
+
+      // 31g. Dynamic host theme toggle (body switches dark -> light without reload) re-evaluates mounted spans
+      await hybridPage.evaluate(() => document.body.classList.add('host-light-shell'));
+      await hybridPage.waitForTimeout(450);
+      const outerAfterFlip = await inspectSpan('#dynamic-theme-p');
+      assert.equal(outerAfterFlip?.polarity, 'light', `Host theme flip to light must update outer highlight polarity, got ${JSON.stringify(outerAfterFlip)}`);
+      assert.ok(outerAfterFlip && outerAfterFlip.fgLum < 0.15, `Flipped outer highlight text must remain dark, got ${JSON.stringify(outerAfterFlip)}`);
+
+      // 31h. Even if a stale per-site override forces dark palette on a white Gmail card, WCAG guard prevents white-on-white
+      const hybridHost = new URL(hybridUrl).hostname;
+      await sw.evaluate(async (host) => {
+        await chrome.storage.sync.set({ hl_palette_polarity_overrides: { [host]: 'dark' } });
+      }, hybridHost);
+      await hybridPage.waitForTimeout(300);
+      const gmailForcedDark = await inspectSpan('#gmail-email-p');
+      assert.ok(gmailForcedDark && gmailForcedDark.fgLum < 0.15, `Even under stale dark override on white card, contrast guard must prevent white-on-white text, got ${JSON.stringify(gmailForcedDark)}`);
+
+      // Clean up test storage keys
+      await sw.evaluate(async (host) => {
+        await chrome.storage.sync.set({ hl_palette_polarity_overrides: {} });
+        const all = await chrome.storage.local.get(null);
+        const rm = Object.keys(all).filter((k) => k.includes('hybrid-gmail.html'));
+        if (rm.length) await chrome.storage.local.remove(rm);
+      }, hybridHost);
+
+      record('31. Gmail & Hybrid-Surface Per-Highlight Polarity, WCAG Contrast Guard & Dynamic Host Theme Sync', true);
+    } catch (err) {
+      record('31. Gmail & Hybrid-Surface Per-Highlight Polarity, WCAG Contrast Guard & Dynamic Host Theme Sync', false, err.message);
+    } finally {
+      if (hybridPage) await hybridPage.close().catch(() => {});
     }
   } finally {
     if (context) await context.close().catch(() => {});

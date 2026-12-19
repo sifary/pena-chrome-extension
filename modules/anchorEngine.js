@@ -305,7 +305,8 @@
         // Still wrap internal whitespace only if multiple segments exist, skip pure inter-block newlines
         if (/^\s*[\r\n]+\s*$/.test(targetNode.nodeValue)) continue;
       }
-      const span = createSpanFn(targetNode.nodeValue, i);
+      const parentEl = targetNode.parentElement;
+      const span = createSpanFn(targetNode.nodeValue, i, parentEl);
       if (!span) continue;
       targetNode.parentNode.insertBefore(span, targetNode);
       span.appendChild(targetNode);

@@ -1369,6 +1369,13 @@
       modal.appendChild(header);
       
       // Body
+      const safeDomain = String(domain || '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[ch]));
       const body = document.createElement('div');
       body.className = 'exl-hl-dismissal-modal-body';
       body.innerHTML = `
@@ -1380,7 +1387,7 @@
           </button>
           <button class="exl-hl-dismissal-option" data-choice="domain">
             <strong>Don't show for this domain</strong>
-            <span>Hide banner permanently on all pages of ${domain}</span>
+            <span>Hide banner permanently on all pages of ${safeDomain}</span>
           </button>
           <button class="exl-hl-dismissal-option" data-choice="session">
             <strong>Just this time</strong>

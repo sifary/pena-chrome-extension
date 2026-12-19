@@ -312,7 +312,10 @@
       // Skip if user already manually forced a page theme on this domain
       if (!force && themeEngine.hasManualOverride(hostname)) return false;
 
-      const currentPolarity = themeEngine.detectPagePolarity();
+      // On hybrid pages (e.g., dark Gmail shell + solid white email pane), sample the
+      // actual mounted highlight container before falling back to page-wide polarity.
+      const mountedHighlight = document.querySelector('.exl-hl-highlight[data-intent="highlight"]');
+      const currentPolarity = themeEngine.detectPagePolarity(mountedHighlight?.parentElement || null);
       const allHistory = await this._getHistory();
       const siteHist = simulatedHistory || allHistory[hostname];
 

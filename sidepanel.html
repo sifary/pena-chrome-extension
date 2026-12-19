@@ -225,6 +225,10 @@
         <button type="button" id="btn-sp-record-tab" class="btn-primary sp-record-btn">Record Current Tab</button>
         <span id="sp-rec-status" class="sp-rec-status"></span>
       </div>
+      <label class="checkbox-row" style="margin:2px 0 8px;">
+        <input type="checkbox" id="toggle-auto-video-studio">
+        <span>Auto-open Video Studio after recording</span>
+      </label>
       <div class="toolbar-row">
         <select id="recorded-scope" class="select-input" aria-label="Recordings scope">
           <option value="all" selected>All Sites</option>
@@ -357,7 +361,7 @@
       <input type="text" id="note-title" placeholder="Note title...">
       <textarea id="note-content" placeholder="Write your note here..."></textarea>
 
-      <div class="ai-tools">
+      <div class="ai-tools hidden">
         <span class="tools-label">AI</span>
         <button data-action="clear">Clear</button>
         <button data-action="concise">Concise</button>

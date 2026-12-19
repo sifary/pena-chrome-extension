@@ -155,7 +155,57 @@
           a: isNaN(a) ? 1 : a
         };
       }
+      // color(srgb r g b [/ a])
+      const srgbMatch = s.match(/^color\(\s*srgb\s+([\d.]+%?)\s+([\d.]+%?)\s+([\d.]+%?)(?:\s*\/\s*([\d.]+%?))?\s*\)$/i);
+      if (srgbMatch) {
+        const to255 = (val) => {
+          const num = val.endsWith('%') ? parseFloat(val) / 100 : parseFloat(val);
+          return Math.min(255, Math.max(0, Math.round((isNaN(num) ? 0 : num) * 255)));
+        };
+        let a = 1;
+        if (srgbMatch[4] !== undefined) {
+          a = srgbMatch[4].endsWith('%') ? parseFloat(srgbMatch[4]) / 100 : parseFloat(srgbMatch[4]);
+        }
+        return {
+          r: to255(srgbMatch[1]),
+          g: to255(srgbMatch[2]),
+          b: to255(srgbMatch[3]),
+          a: isNaN(a) ? 1 : Math.min(1, Math.max(0, a))
+        };
+      }
+
+      // oklch(L C H [/ a])
+      const oklchMatch = s.match(/^oklch\(\s*([\d.]+%?)\s+([\d.]+%?)\s+([\d.+-]+|none)(?:deg)?(?:\s*\/\s*([\d.]+%?))?\s*\)$/i);
+      if (oklchMatch) {
+        const rawL = oklchMatch[1].endsWith('%') ? parseFloat(oklchMatch[1]) / 100 : parseFloat(oklchMatch[1]);
+        const rawC = oklchMatch[2].endsWith('%') ? (parseFloat(oklchMatch[2]) / 100) * 0.4 : parseFloat(oklchMatch[2]);
+        const rawH = oklchMatch[3].toLowerCase() === 'none' ? 0 : parseFloat(oklchMatch[3]);
+        let a = 1;
+        if (oklchMatch[4] !== undefined) {
+          a = oklchMatch[4].endsWith('%') ? parseFloat(oklchMatch[4]) / 100 : parseFloat(oklchMatch[4]);
+        }
+        if (!isNaN(rawL) && !isNaN(rawC) && !isNaN(rawH)) {
+          return this.oklchToRgb({
+            L: Math.min(1, Math.max(0, rawL)),
+            C: Math.max(0, rawC),
+            H: ((rawH % 360) + 360) % 360,
+            a: isNaN(a) ? 1 : Math.min(1, Math.max(0, a))
+          });
+        }
+      }
       return null;
+    },
+
+    alphaBlend(src, dst) {
+      if (!src || src.a <= 0) return dst ? { r: dst.r, g: dst.g, b: dst.b, a: 1 } : null;
+      if (!dst || src.a >= 0.995) return { r: src.r, g: src.g, b: src.b, a: 1 };
+      const a = Math.min(1, Math.max(0, src.a));
+      return {
+        r: Math.round(src.r * a + dst.r * (1 - a)),
+        g: Math.round(src.g * a + dst.g * (1 - a)),
+        b: Math.round(src.b * a + dst.b * (1 - a)),
+        a: 1
+      };
     },
 
     _srgbToLinear(c) {
@@ -524,40 +574,232 @@
     }
 
     /**
-     * Sample effective background luminance walking up from contextEl -> article -> body -> html
+     * Sample effective composited background & foreground surface around contextEl
+     * (or page-wide main/body/html when contextEl is null).
+     * Handles translucent layer compositing, background-image shells, CSS Color 4,
+     * Tier 3 filter root overrides, and sibling/pseudo-element occluded backdrops.
      */
-    detectPagePolarity(contextEl = null) {
-      const candidates = [];
-      if (contextEl && contextEl.nodeType === Node.ELEMENT_NODE) {
-        let cur = contextEl;
-        while (cur && cur !== document.documentElement) {
-          candidates.push(cur);
-          cur = cur.parentElement;
+    sampleSurface(contextEl = null, opts = {}) {
+      const ignoreFilterRoot = Boolean(opts && opts.ignoreFilterRoot);
+      const LIGHT_CANVAS = { r: 255, g: 255, b: 255, a: 1 };
+      const DARK_CANVAS = { r: 18, g: 21, b: 30, a: 1 };
+
+      const resolveCanvasBase = (fallbackFgLum = null) => {
+        if (!ignoreFilterRoot && document.documentElement) {
+          try {
+            const rootCs = getComputedStyle(document.documentElement);
+            const csScheme = (rootCs.colorScheme || '').toLowerCase();
+            if (csScheme.includes('dark') && !csScheme.includes('light')) {
+              return DARK_CANVAS;
+            }
+          } catch (_) {}
+        }
+        if (typeof fallbackFgLum === 'number' && fallbackFgLum > 0.55) {
+          return DARK_CANVAS;
+        }
+        return LIGHT_CANVAS;
+      };
+
+      // Element-scoped surface sampling (walks exact DOM ancestors of contextEl)
+      if (contextEl) {
+        let startEl = contextEl.nodeType === Node.TEXT_NODE ? contextEl.parentElement : contextEl;
+        while (startEl && startEl.nodeType === Node.ELEMENT_NODE && startEl.classList?.contains('exl-hl-highlight')) {
+          startEl = startEl.parentElement;
+        }
+        if (startEl && startEl.nodeType === Node.ELEMENT_NODE) {
+          let fg = null;
+          let fgLum = null;
+          try {
+            fg = ColorMath.parse(getComputedStyle(startEl).color);
+            if (fg && fg.a > 0.1) {
+              fgLum = ColorMath.relativeLuminance(fg);
+            } else {
+              fg = null;
+            }
+          } catch (_) {}
+
+          const translucentLayers = [];
+          let opaqueBase = null;
+          let hitBgImageBeforeOpaque = false;
+          let cur = startEl;
+          while (cur && cur.nodeType === Node.ELEMENT_NODE) {
+            const isFilteredRoot =
+              ignoreFilterRoot &&
+              cur === document.documentElement &&
+              cur.hasAttribute('data-tm-filter');
+            if (!isFilteredRoot) {
+              try {
+                const cs = getComputedStyle(cur);
+                const bg = ColorMath.parse(cs.backgroundColor);
+                const hasBgImage = Boolean(cs.backgroundImage && cs.backgroundImage !== 'none');
+                if (bg && bg.a >= 0.98) {
+                  if (hasBgImage && translucentLayers.length === 0 && cur === startEl) {
+                    hitBgImageBeforeOpaque = true;
+                  }
+                  opaqueBase = { r: bg.r, g: bg.g, b: bg.b, a: 1 };
+                  break;
+                }
+                if (bg && bg.a > 0.02) {
+                  translucentLayers.push(bg);
+                }
+                if (hasBgImage) {
+                  hitBgImageBeforeOpaque = true;
+                  break;
+                }
+              } catch (_) {}
+            }
+            cur = cur.parentElement;
+          }
+
+          if (hitBgImageBeforeOpaque && fgLum !== null) {
+            const polarity = fgLum > 0.45 ? 'dark' : 'light';
+            const fallbackBg = polarity === 'dark' ? DARK_CANVAS : LIGHT_CANVAS;
+            return {
+              polarity,
+              bg: fallbackBg,
+              fg,
+              bgLum: ColorMath.relativeLuminance(fallbackBg),
+              fgLum,
+              source: 'fg-over-image'
+            };
+          }
+
+          let compositedBg = opaqueBase || resolveCanvasBase(fgLum);
+          for (let i = translucentLayers.length - 1; i >= 0; i--) {
+            compositedBg = ColorMath.alphaBlend(translucentLayers[i], compositedBg);
+          }
+          const bgLum = ColorMath.relativeLuminance(compositedBg);
+
+          // Occluded-shell sanity guard: if DOM ancestor background has < 2.2:1 contrast with
+          // actual readable local text (e.g., sibling/pseudo-element white email sheet over dark body),
+          // the text's own luminance is the true indicator of the visual background behind it.
+          if (fg && fgLum !== null) {
+            const localContrast = ColorMath.contrastRatio(fg, compositedBg);
+            if (localContrast < 2.2 && (fgLum < 0.22 || fgLum > 0.55)) {
+              const polarity = fgLum > 0.55 ? 'dark' : 'light';
+              const inferredBg = polarity === 'dark' ? DARK_CANVAS : LIGHT_CANVAS;
+              return {
+                polarity,
+                bg: inferredBg,
+                fg,
+                bgLum: ColorMath.relativeLuminance(inferredBg),
+                fgLum,
+                source: 'fg-occluded-guard'
+              };
+            }
+          }
+
+          let polarity;
+          if (bgLum < 0.20) {
+            polarity = 'dark';
+          } else if (bgLum > 0.32) {
+            polarity = 'light';
+          } else {
+            polarity = (fgLum !== null && fgLum > 0.45) ? 'dark' : 'light';
+          }
+          return {
+            polarity,
+            bg: compositedBg,
+            fg,
+            bgLum,
+            fgLum,
+            source: opaqueBase ? 'local-bg' : 'canvas-fallback'
+          };
         }
       }
+
+      // Page-wide fallback sampling (article/main/[role="main"] -> body -> html)
+      const candidates = [];
       const main = document.querySelector('article, main, [role="main"]');
       if (main) candidates.push(main);
       if (document.body) candidates.push(document.body);
       if (document.documentElement) candidates.push(document.documentElement);
 
+      let pageFg = null;
+      let pageFgLum = null;
       for (const el of candidates) {
         try {
-          const cs = getComputedStyle(el);
-          const bg = ColorMath.parse(cs.backgroundColor);
-          if (bg && bg.a > 0.25) {
-            const lum = ColorMath.relativeLuminance(bg);
-            return lum <= 0.45 ? 'dark' : 'light';
+          const parsedFg = ColorMath.parse(getComputedStyle(el).color);
+          if (parsedFg && parsedFg.a > 0.1) {
+            pageFg = parsedFg;
+            pageFgLum = ColorMath.relativeLuminance(parsedFg);
+            break;
           }
         } catch (_) {}
       }
-      // Fallback: inspect body text luminance (light text implies dark bg)
-      if (document.body) {
-        const fg = ColorMath.parse(getComputedStyle(document.body).color);
-        if (fg) {
-          return ColorMath.relativeLuminance(fg) > 0.55 ? 'dark' : 'light';
-        }
+
+      const layers = [];
+      let opaqueBg = null;
+      for (const el of candidates) {
+        const isFilteredRoot =
+          ignoreFilterRoot &&
+          el === document.documentElement &&
+          el.hasAttribute('data-tm-filter');
+        if (isFilteredRoot) continue;
+        try {
+          const cs = getComputedStyle(el);
+          const bg = ColorMath.parse(cs.backgroundColor);
+          if (bg && bg.a >= 0.98) {
+            opaqueBg = { r: bg.r, g: bg.g, b: bg.b, a: 1 };
+            break;
+          }
+          if (bg && bg.a > 0.02) {
+            layers.push(bg);
+          }
+        } catch (_) {}
       }
-      return 'light';
+
+      if (opaqueBg || layers.length > 0) {
+        let composited = opaqueBg || resolveCanvasBase(pageFgLum);
+        for (let i = layers.length - 1; i >= 0; i--) {
+          composited = ColorMath.alphaBlend(layers[i], composited);
+        }
+        const bgLum = ColorMath.relativeLuminance(composited);
+        let polarity;
+        if (bgLum < 0.22) {
+          polarity = 'dark';
+        } else if (bgLum > 0.35) {
+          polarity = 'light';
+        } else {
+          polarity = (pageFgLum !== null && pageFgLum > 0.45) ? 'dark' : 'light';
+        }
+        return {
+          polarity,
+          bg: composited,
+          fg: pageFg,
+          bgLum,
+          fgLum: pageFgLum,
+          source: opaqueBg ? 'page-bg' : 'page-translucent'
+        };
+      }
+
+      if (pageFgLum !== null) {
+        const polarity = pageFgLum > 0.55 ? 'dark' : 'light';
+        const fallbackBg = polarity === 'dark' ? DARK_CANVAS : LIGHT_CANVAS;
+        return {
+          polarity,
+          bg: fallbackBg,
+          fg: pageFg,
+          bgLum: ColorMath.relativeLuminance(fallbackBg),
+          fgLum: pageFgLum,
+          source: 'page-fg'
+        };
+      }
+      return {
+        polarity: 'light',
+        bg: LIGHT_CANVAS,
+        fg: null,
+        bgLum: 1,
+        fgLum: null,
+        source: 'default'
+      };
+    }
+
+    /**
+     * Sample effective background luminance walking up from contextEl -> article -> body -> html
+     */
+    detectPagePolarity(contextEl = null) {
+      return this.sampleSurface(contextEl).polarity;
     }
 
     async setSiteConfig(patch, hostname = this.hostname) {
@@ -835,6 +1077,9 @@
           node.id === 'pena-floating-corner-host' ||
           node.id === 'pena-recording-pill' ||
           node.id === 'pena-formatter-toast' ||
+          node.classList?.contains('exl-hl-highlight') ||
+          node.classList?.contains('exl-hl-note') ||
+          node.closest('.exl-hl-note') ||
           node.tagName === 'SCRIPT' ||
           node.tagName === 'STYLE' ||
           node.tagName === 'SVG' ||
@@ -1109,6 +1354,11 @@
             }
             if (extraRules.length > 0) {
               this._dynamicStyleEl.textContent += '\n' + extraRules.join('\n');
+              if (document.querySelector('.exl-hl-highlight')) {
+                document.dispatchEvent(new CustomEvent('tm:surfaces-updated', {
+                  detail: { mode: targetMode, tier: this.activeTier }
+                }));
+              }
             }
           }
           if (this.activeConfig.fixMedia !== false && roots.some((r) => r.isConnected && r.querySelector?.('img, svg'))) {
@@ -1143,6 +1393,7 @@
     getEffectiveConfig: (host) => instance.getEffectiveConfig(host),
     hasManualOverride: (host) => instance.hasManualOverride(host),
     detectPagePolarity: (el) => instance.detectPagePolarity(el),
+    sampleSurface: (el, opts) => instance.sampleSurface(el, opts),
     getCurrentPolarity: () => instance.currentPolarity,
     setSiteConfig: (patch, host) => instance.setSiteConfig(patch, host),
     setSiteMode: (mode, host) => instance.setSiteMode(mode, host),

@@ -116,6 +116,12 @@
     lineHeight: 1.72
   };
 
+  const POPUP_SITE_PLACEMENT_KEY = 'exl_popup_site_placement';
+  const VIDEO_STUDIO_PREFS_KEY = 'exl_video_studio_prefs';
+  const DEFAULT_VIDEO_STUDIO_PREFS = {
+    autoOpenOnStop: false
+  };
+
   function normalizeTags(raw) {
     let list = [];
     if (Array.isArray(raw)) {
@@ -286,6 +292,105 @@
     });
   }
 
+  function normalizePlacementHostname(hostname) {
+    const raw = String(hostname || (typeof window !== 'undefined' ? window.location?.hostname : '') || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^www\./, '');
+    return raw || 'local-file';
+  }
+
+  function sanitizePopupSitePlacementMap(raw) {
+    const out = {};
+    if (raw && typeof raw === 'object') {
+      for (const [host, mode] of Object.entries(raw)) {
+        const cleanHost = normalizePlacementHostname(host);
+        if (mode === 'below' || mode === 'above') {
+          out[cleanHost] = mode;
+        }
+      }
+    }
+    return out;
+  }
+
+  function getPopupSitePlacementMap() {
+    return new Promise((resolve) => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+          chrome.storage.sync.get([POPUP_SITE_PLACEMENT_KEY], (res) => {
+            if (chrome.runtime && chrome.runtime.lastError) {
+              resolve({});
+              return;
+            }
+            resolve(sanitizePopupSitePlacementMap(res?.[POPUP_SITE_PLACEMENT_KEY]));
+          });
+          return;
+        }
+      } catch (_) {}
+      resolve({});
+    });
+  }
+
+  function getPopupSitePlacement(hostname) {
+    const host = normalizePlacementHostname(hostname);
+    return getPopupSitePlacementMap().then((map) => map[host] || 'auto');
+  }
+
+  function savePopupSitePlacement(hostname, placement) {
+    const host = normalizePlacementHostname(hostname);
+    const cleanMode = placement === 'below' || placement === 'above' ? placement : 'auto';
+    return getPopupSitePlacementMap().then((curr) => {
+      const next = { ...curr };
+      if (cleanMode === 'auto') {
+        delete next[host];
+      } else {
+        next[host] = cleanMode;
+      }
+      return new Promise((resolve) => {
+        try {
+          if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+            chrome.storage.sync.set({ [POPUP_SITE_PLACEMENT_KEY]: next }, () => resolve(!chrome.runtime?.lastError));
+            return;
+          }
+        } catch (_) {}
+        resolve(false);
+      });
+    });
+  }
+
+  function getVideoStudioPrefs() {
+    return new Promise((resolve) => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+          chrome.storage.sync.get([VIDEO_STUDIO_PREFS_KEY], (res) => {
+            if (chrome.runtime && chrome.runtime.lastError) {
+              resolve({ ...DEFAULT_VIDEO_STUDIO_PREFS });
+              return;
+            }
+            resolve({ ...DEFAULT_VIDEO_STUDIO_PREFS, ...(res?.[VIDEO_STUDIO_PREFS_KEY] || {}) });
+          });
+          return;
+        }
+      } catch (_) {}
+      resolve({ ...DEFAULT_VIDEO_STUDIO_PREFS });
+    });
+  }
+
+  function saveVideoStudioPrefs(patch) {
+    return getVideoStudioPrefs().then((curr) => {
+      const next = { ...curr, ...(patch || {}) };
+      return new Promise((resolve) => {
+        try {
+          if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+            chrome.storage.sync.set({ [VIDEO_STUDIO_PREFS_KEY]: next }, () => resolve(!chrome.runtime?.lastError));
+            return;
+          }
+        } catch (_) {}
+        resolve(false);
+      });
+    });
+  }
+
   function colorKeyToPenaId(colorKey) {
     const entry = V2_COLOR_MAP[colorKey];
     return entry ? entry.colorId : 4;
@@ -355,6 +460,97 @@
     });
   }
 
+  function dataUrlToBlob(dataUrl, allowedMimeRegex) {
+    if (typeof dataUrl !== 'string') {
+      throw new Error('Invalid data URL');
+    }
+    const trimmed = dataUrl.trim();
+    const lower = trimmed.toLowerCase();
+    if (!lower.startsWith('data:')) {
+      throw new Error('Malformed or non-data URL');
+    }
+    const b64Idx = lower.indexOf(';base64,');
+    let header = '';
+    let payload = '';
+    let isBase64 = false;
+    if (b64Idx !== -1 && b64Idx < 256) {
+      header = trimmed.slice(5, b64Idx);
+      payload = trimmed.slice(b64Idx + 8);
+      isBase64 = true;
+    } else {
+      const commaIdx = trimmed.indexOf(',');
+      if (commaIdx === -1) {
+        throw new Error('Malformed or non-data URL');
+      }
+      header = trimmed.slice(5, commaIdx);
+      payload = trimmed.slice(commaIdx + 1);
+    }
+    const mime = (header.split(';')[0] || '').trim().toLowerCase();
+    if (!/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(mime)) {
+      throw new Error('Malformed data URL MIME type');
+    }
+    if (allowedMimeRegex && !allowedMimeRegex.test(mime)) {
+      throw new Error(`Disallowed data URL MIME type: ${mime}`);
+    }
+    if (isBase64) {
+      const binary = atob(payload.replace(/\s+/g, ''));
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return new Blob([bytes], { type: mime });
+    }
+    return new Blob([decodeURIComponent(payload)], { type: mime });
+  }
+
+  function isSafeHttpOrExtUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return false;
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return false;
+    try {
+      const parsed = new URL(trimmed);
+      const extBase = (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function')
+        ? chrome.runtime.getURL('')
+        : '';
+      if (extBase) {
+        if ('Origin' in globalThis) {
+          try {
+            if (Origin.from(parsed).isSameOrigin(Origin.from(extBase))) {
+              return true;
+            }
+          } catch (_) {}
+        } else {
+          const extParsed = new URL(extBase);
+          if (parsed.origin !== 'null' && parsed.origin === extParsed.origin) {
+            return true;
+          }
+        }
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return false;
+      }
+      if ('Origin' in globalThis) {
+        try {
+          if (Origin.from(parsed).opaque) return false;
+        } catch (_) {
+          return false;
+        }
+      }
+      return parsed.origin !== 'null';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function isSafeCssColor(rawColor, fallback = '#fde047') {
+    if (typeof rawColor !== 'string') return fallback;
+    const trimmed = rawColor.trim();
+    if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed) || /^(?:rgba?|hsla?|oklch)\(\s*[\d.\s,%\/+-]+\s*\)$/i.test(trimmed)) {
+      return trimmed;
+    }
+    return fallback;
+  }
+
   PenaV2.FEATURE_ONBOARDING_VERSION = FEATURE_ONBOARDING_VERSION;
   PenaV2.POPUP_BAR_STORAGE_KEYS = POPUP_BAR_STORAGE_KEYS;
   PenaV2.POPUP_BAR_DEFAULTS = POPUP_BAR_DEFAULTS;
@@ -381,4 +577,17 @@
   PenaV2.DEFAULT_READER_PREFS = DEFAULT_READER_PREFS;
   PenaV2.getReaderPrefs = getReaderPrefs;
   PenaV2.saveReaderPrefs = saveReaderPrefs;
+  PenaV2.POPUP_SITE_PLACEMENT_KEY = POPUP_SITE_PLACEMENT_KEY;
+  PenaV2.normalizePlacementHostname = normalizePlacementHostname;
+  PenaV2.sanitizePopupSitePlacementMap = sanitizePopupSitePlacementMap;
+  PenaV2.getPopupSitePlacementMap = getPopupSitePlacementMap;
+  PenaV2.getPopupSitePlacement = getPopupSitePlacement;
+  PenaV2.savePopupSitePlacement = savePopupSitePlacement;
+  PenaV2.VIDEO_STUDIO_PREFS_KEY = VIDEO_STUDIO_PREFS_KEY;
+  PenaV2.DEFAULT_VIDEO_STUDIO_PREFS = DEFAULT_VIDEO_STUDIO_PREFS;
+  PenaV2.getVideoStudioPrefs = getVideoStudioPrefs;
+  PenaV2.saveVideoStudioPrefs = saveVideoStudioPrefs;
+  PenaV2.dataUrlToBlob = dataUrlToBlob;
+  PenaV2.isSafeHttpOrExtUrl = isSafeHttpOrExtUrl;
+  PenaV2.isSafeCssColor = isSafeCssColor;
 })(typeof window !== 'undefined' ? window : self);

@@ -6,7 +6,9 @@
 const KeyboardShortcuts = (function() {
   'use strict';
 
-  let isEnabled = false;
+  let isEnabled = false; // The user's setting
+  let isPaused = false; // While a sticky note is being edited
+  let hasListeners = false;
   let activeTextarea = null;
   let shortcuts = {};
 
@@ -35,15 +37,17 @@ const KeyboardShortcuts = (function() {
 
   return {
     /**
-     * Initializes keyboard shortcuts
+     * Initializes keyboard shortcuts. Safe to call again when settings change.
      * @param {Object} settings - Settings object
      */
     init(settings = {}) {
-      isEnabled = settings?.exlibris?.shortcuts?.enabled !== false;
+      isEnabled = settings?.exlibris?.shortcuts?.optedIn === true;
       shortcuts = { ...DEFAULT_SHORTCUTS };
 
-      if (isEnabled) {
+      if (isEnabled && !hasListeners) {
+        hasListeners = true;
         this.attachListeners();
+        activeTextarea = this.resolveEditableRoot(document.activeElement);
         console.log('[KeyboardShortcuts] Initialized');
       }
     },
@@ -116,7 +120,7 @@ const KeyboardShortcuts = (function() {
      * @param {KeyboardEvent} event
      */
     handleKeyDown(event) {
-      if (!isEnabled) return;
+      if (!isEnabled || isPaused) return;
 
       const key = this.getKeyString(event);
       const shortcut = shortcuts[key];
@@ -352,19 +356,17 @@ const KeyboardShortcuts = (function() {
     },
 
     /**
-     * Enables keyboard shortcuts
+     * Resumes after pause(). Shortcuts the user has switched off stay off.
      */
-    enable() {
-      isEnabled = true;
-      console.log('[KeyboardShortcuts] Enabled');
+    resume() {
+      isPaused = false;
     },
 
     /**
-     * Disables keyboard shortcuts
+     * Pauses shortcuts for a moment, without changing the user's setting
      */
-    disable() {
-      isEnabled = false;
-      console.log('[KeyboardShortcuts] Disabled');
+    pause() {
+      isPaused = true;
     },
 
     /**

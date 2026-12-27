@@ -84,14 +84,15 @@
     }
   }
 
-  function copyTextSafe(text) {
+  /** Copies text and resolves to whether it really reached the clipboard. */
+  async function copyTextSafe(text) {
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        navigator.clipboard.writeText(text).catch(() => {});
+        await navigator.clipboard.writeText(text);
         return true;
       }
     } catch (_) {
-      // Fallback below
+      // Blocked by the browser or the page; fallback below
     }
     try {
       const ta = document.createElement('textarea');
@@ -103,13 +104,13 @@
       const saved = [];
       for (let i = 0; i < sel.rangeCount; i++) saved.push(sel.getRangeAt(i).cloneRange());
       ta.select();
-      document.execCommand('copy');
+      const copied = document.execCommand('copy');
       document.body.removeChild(ta);
       sel.removeAllRanges();
       saved.forEach((r) => {
         try { sel.addRange(r); } catch (_) {}
       });
-      return true;
+      return copied;
     } catch (_) {
       return false;
     }
@@ -347,6 +348,7 @@
     .n-btn.sec { background: rgba(255,255,255,0.08); color: #cbd5e1; }
     .n-btn.sec:hover { background: rgba(255,255,255,0.15); color: #fff; }
     .n-btn.pri { background: #6366f1; color: #ffffff; }
+    .n-btn.has-icon { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; white-space: nowrap; }
     .n-btn.pri:hover { background: #4f46e5; }
 
     /* 1. Morphing Pill */
@@ -364,7 +366,7 @@
       transition: opacity 145ms cubic-bezier(0.16, 1, 0.3, 1), transform 145ms cubic-bezier(0.16, 1, 0.3, 1);
     }
     .pill-shell.is-tall { border-radius: 16px; padding: 8px 11px; }
-    .pill-shell.is-expanded { border-radius: 16px; padding: 10px 12px; width: 288px; }
+    .pill-shell.is-expanded { border-radius: 16px; padding: 10px 12px; min-width: 288px; }
     .pill-row { display: flex; align-items: center; gap: 6px; }
     .pill-swatches { display: flex; align-items: center; gap: 7px; padding: 0 3px; }
     .pill-note-wrap {
@@ -375,6 +377,7 @@
     }
     .pill-shell.is-expanded .pill-note-wrap {
       display: block;
+      width: 0; min-width: 100%; /* The button row sets the width */
       opacity: 1;
       transform: translate3d(0, 0, 0);
       margin-top: 10px;
@@ -382,10 +385,12 @@
       border-top: 1px solid rgba(255,255,255,0.1);
     }
     .pill-note-preview {
-      margin-top: 6px; padding: 6px 9px; border-radius: 9px;
+      display: flex; align-items: center; gap: 8px;
+      width: 0; min-width: 100%; /* As wide as the bar, however long the note is */
+      margin-top: 6px; padding: 4px 4px 4px 9px; border-radius: 9px;
       background: rgba(255,255,255,0.06); font-size: 11.5px; color: #d4d4d8;
-      max-width: 262px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
     }
+    .pill-note-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
     .pill-caret {
       position: absolute; width: 10px; height: 10px;
       background: rgba(18,18,22,0.95);
@@ -447,7 +452,8 @@
       display: inline-flex; align-items: center; gap: 3px; opacity: 0;
       transition: opacity 160ms ease 55ms, transform 180ms cubic-bezier(0.16, 1, 0.3, 1) 55ms;
     }
-    .radial-dock.is-censor { border-radius: 14px; padding: 6px 10px; }
+    .radial-dock.is-censor, .radial-dock.has-note { border-radius: 14px; padding: 6px 10px; }
+    .radial-stage.is-note-open .radial-dock [data-action="to-sticky"] { display: none; }
     .radial-stage.is-visible .radial-dock { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
     .radial-note-drawer {
       position: absolute; left: 50%; top: 196px; width: 266px;
@@ -818,7 +824,7 @@
         else if (act === 'censor-mode') this._setCensorMode(btn.dataset.censorMode);
         else if (act === 'toggle-note') this._toggleNote();
         else if (act === 'save-note') this._saveNote();
-        else if (act === 'to-sticky') this._convertNoteToSticky();
+        else if (act === 'to-sticky') this._convertNoteToSticky(btn);
         else if (act === 'cancel-note') this._closeNote();
         else if (act === 'copy') this._copy(btn);
         else if (act === 'delete' || act === 'undo') this._delete();
@@ -887,17 +893,7 @@
       this.session = { range: range.cloneRange(), text: String(text || '').trim(), recordId, pointer };
 
       if (this.mode === 'stamp' && !recordId) {
-        const created = await Promise.resolve(
-          this.engine.create({
-            range: this.session.range,
-            text: this.session.text,
-            colorKey: this.activeStampColor
-          })
-        );
-        if (!this.session || !created) return;
-        this.session.recordId = created.id;
-        if (created.range) this.session.range = created.range;
-        try { window.getSelection().removeAllRanges(); } catch (_) {}
+        if (!(await this._createRecord({ colorKey: this.activeStampColor }))) return;
         if (this.onUserHighlight) this.onUserHighlight();
       }
 
@@ -1219,7 +1215,7 @@
           <div class="note-foot">
             <span class="note-hint">Esc to cancel</span>
             <div class="note-btns">
-              ${(noteText || isEdit) ? `<button type="button" class="n-btn sec" data-action="to-sticky" style="display:inline-flex;align-items:center;gap:4px;" title="Create a Sticky Note from this highlight note">${ICONS.sticky}<span>Sticky</span></button>` : ''}
+              ${(noteText || isEdit) ? `<button type="button" class="n-btn sec has-icon" data-action="to-sticky" title="Create a Sticky Note from this highlight note">${ICONS.sticky}<span>Sticky</span></button>` : ''}
               <button type="button" class="n-btn sec" data-action="cancel-note">Cancel</button>
               <button type="button" class="n-btn pri" data-action="save-note">Save</button>
             </div>
@@ -1289,6 +1285,10 @@
         this.draftTags = [...recTags];
       }
       const driftHtml = this._driftPillHTML(rec);
+      const copyLabel = isEdit ? 'Copy highlighted text' : 'Copy selected text';
+      const copyBtn = `<button type="button" class="icon-btn" data-action="copy" title="${copyLabel}" aria-label="${copyLabel}">${ICONS.copy}</button>`;
+      // Kept in words and away from Copy: its page-shaped icon reads as another copy button
+      const makeStickyBtn = `<button type="button" class="n-btn sec has-icon" data-action="to-sticky">${ICONS.sticky}<span>Make sticky note</span></button>`;
 
       if (this.mode === 'pill') {
         const dots = COLORS.map((c) => `<button type="button" class="swatch-btn ${!isCensor && activeColorKey === c.key ? 'is-active' : ''}" data-action="color" data-color="${c.key}" title="${this._esc(this._colorTitle(c))}" style="--swatch:${c.swatch};--glow:${c.glow};"></button>`).join('');
@@ -1299,14 +1299,13 @@
               <span class="v-div"></span>
               <button type="button" class="icon-btn ${isCensor ? 'is-active-mode' : ''}" data-action="censor" title="Blur / Solid Censor Text">${ICONS.censor}</button>
               <button type="button" class="icon-btn ${this.isNoteOpen ? 'is-active' : ''}" data-action="toggle-note" title="Add/Edit Note & Tags">${ICONS.note}${(hasNote || recTags.length) ? '<span class="note-dot"></span>' : ''}</button>
-              ${hasNote ? `<button type="button" class="icon-btn" data-action="to-sticky" title="Create Sticky Note from this highlight note">${ICONS.sticky}</button>` : ''}
-              <button type="button" class="icon-btn" data-action="copy" title="Copy">${ICONS.copy}</button>
+              ${copyBtn}
               <button type="button" class="icon-btn ${this.sitePlacement !== 'auto' ? 'is-active-mode' : ''}" data-action="flip-placement" aria-label="Flip selection bar above or below text" aria-pressed="${this.sitePlacement !== 'auto'}" title="${this._esc(this._placementButtonTitle())}">${ICONS.flip}</button>
               ${isEdit ? `<button type="button" class="icon-btn is-danger" data-action="delete" title="Delete">${ICONS.trash}</button>` : ''}
             </div>
             ${isCensor ? this._censorBarHTML(censorMode) : ''}
             ${driftHtml}
-            ${hasNote && !this.isNoteOpen ? `<div class="pill-note-preview" style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><span data-action="toggle-note" style="flex:1;cursor:pointer;">“${this._esc(noteText)}”</span><button type="button" class="icon-btn" data-action="to-sticky" style="width:24px;height:24px;flex-shrink:0;" title="Create Sticky Note from this highlight note">${ICONS.sticky}</button></div>` : ''}
+            ${hasNote && !this.isNoteOpen ? `<div class="pill-note-preview"><span class="pill-note-text" data-action="toggle-note">“${this._esc(noteText)}”</span>${makeStickyBtn}</div>` : ''}
             <div class="pill-note-wrap">${this._noteHTML(activeColorKey, noteText, isEdit, this.draftTags)}</div>
             <div class="pill-caret"></div>
           </div>
@@ -1319,22 +1318,22 @@
           return `<button type="button" class="radial-swatch ${!isCensor && activeColorKey === c.key ? 'is-active' : ''}" data-action="color" data-color="${c.key}" title="${this._esc(this._colorTitle(c))}" style="--swatch:${c.swatch};--glow:${c.glow};--tx:${(Math.cos(rad) * radius).toFixed(1)}px;--ty:${(Math.sin(rad) * radius).toFixed(1)}px;--delay:${i * 22}ms;"></button>`;
         }).join('');
         this.popoverEl.innerHTML = `
-          <div class="radial-stage ${isCensor ? 'is-censor' : ''}">
+          <div class="radial-stage ${isCensor ? 'is-censor' : ''} ${this.isNoteOpen ? 'is-note-open' : ''}">
             <div class="radial-ring"></div>
             <div class="radial-hub glass-surface" style="--hub-ring:${isCensor ? '#818cf8' : (ac ? ac.swatch : 'rgba(255,255,255,0.18)')};">
               <span class="radial-hub-label" style="color:${isCensor ? '#c7d2fe' : (ac ? ac.swatch : '#e4e4e7')};">${isCensor ? 'Censor' : (ac ? ac.label : 'Pick')}</span>
             </div>
             ${dots}
-            <div class="radial-dock glass-surface ${isCensor ? 'is-censor' : ''}" style="flex-direction:column;gap:4px;">
+            <div class="radial-dock glass-surface ${isCensor ? 'is-censor' : ''} ${hasNote ? 'has-note' : ''}" style="flex-direction:column;gap:4px;">
               <div style="display:flex;align-items:center;gap:4px;">
                 <button type="button" class="icon-btn ${isCensor ? 'is-active-mode' : ''}" data-action="censor" title="Blur / Solid Censor Text">${ICONS.censor}</button>
                 <button type="button" class="icon-btn ${this.isNoteOpen ? 'is-active' : ''}" data-action="toggle-note" title="Add/Edit Note & Tags">${ICONS.note}${(hasNote || recTags.length) ? '<span class="note-dot"></span>' : ''}</button>
-                ${hasNote ? `<button type="button" class="icon-btn" data-action="to-sticky" title="Create Sticky Note from this highlight note">${ICONS.sticky}</button>` : ''}
-                <button type="button" class="icon-btn" data-action="copy" title="Copy">${ICONS.copy}</button>
+                ${copyBtn}
                 ${isEdit ? `<button type="button" class="icon-btn is-danger" data-action="delete" title="Delete">${ICONS.trash}</button>` : ''}
               </div>
               ${isCensor ? this._censorBarHTML(censorMode) : ''}
               ${driftHtml}
+              ${hasNote ? makeStickyBtn : ''}
             </div>
             <div class="radial-note-drawer glass-surface ${this.isNoteOpen ? 'is-open' : ''}">${this._noteHTML(activeColorKey, noteText, isEdit, this.draftTags)}</div>
           </div>
@@ -1348,8 +1347,7 @@
               <span class="h-div"></span>
               <button type="button" class="icon-btn ${isCensor ? 'is-active-mode' : ''}" data-action="censor" title="Blur / Solid Censor Text">${ICONS.censor}</button>
               <button type="button" class="icon-btn ${this.isNoteOpen ? 'is-active' : ''}" data-action="toggle-note" title="Add/Edit Note & Tags">${ICONS.note}${(hasNote || recTags.length) ? '<span class="note-dot"></span>' : ''}</button>
-              ${hasNote ? `<button type="button" class="icon-btn" data-action="to-sticky" title="Create Sticky Note from this highlight note">${ICONS.sticky}</button>` : ''}
-              <button type="button" class="icon-btn" data-action="copy" title="Copy">${ICONS.copy}</button>
+              ${copyBtn}
               ${isEdit ? `<button type="button" class="icon-btn is-danger" data-action="delete" title="Delete">${ICONS.trash}</button>` : ''}
             </div>
             ${isCensor && !this.isNoteOpen ? `<div class="rail-censor-card glass-surface side-left is-open" style="width:auto;padding:7px 10px;">${this._censorBarHTML(censorMode)}</div>` : ''}
@@ -1366,7 +1364,7 @@
               <span class="v-div"></span>
               <button type="button" class="icon-btn ${isCensor ? 'is-active-mode' : ''}" data-action="censor" title="Blur / Solid Censor Text">${ICONS.censor}</button>
               <button type="button" class="stamp-btn" data-action="toggle-note">${ICONS.note}<span>${hasNote ? 'Note' : '+ Note'}</span></button>
-              ${hasNote ? `<button type="button" class="icon-btn" data-action="to-sticky" title="Create Sticky Note from this highlight note">${ICONS.sticky}</button>` : ''}
+              ${hasNote ? `<button type="button" class="stamp-btn" data-action="to-sticky" title="Create a sticky note from this highlight note">${ICONS.sticky}<span>Sticky</span></button>` : ''}
               <button type="button" class="stamp-btn is-undo" data-action="undo">${ICONS.undo}<span>Undo</span></button>
               <button type="button" class="icon-btn ${this.sitePlacement !== 'auto' ? 'is-active-mode' : ''}" data-action="flip-placement" aria-label="Flip selection bar above or below text" aria-pressed="${this.sitePlacement !== 'auto'}" title="${this._esc(this._placementButtonTitle())}">${ICONS.flip}</button>
             </div>
@@ -1381,7 +1379,7 @@
     }
 
     reposition() {
-      if (!this.isOpen || !this.session) return;
+      if (!this.isOpen || !this.session || this.session.isCreating) return;
       const rects = getMeaningfulRects(this.session.range);
       if (!rects.length) {
         this.hide(true);
@@ -1513,6 +1511,27 @@
       }
     }
 
+    /**
+     * Highlights the selected text. Marking it up leaves session.range empty until the saved record
+     * brings its own, so position checks wait for that. Null if it failed or the bar has moved on.
+     */
+    async _createRecord(fields) {
+      const session = this.session;
+      if (session.isCreating) return null;
+      session.isCreating = true;
+      let rec;
+      try {
+        rec = await this.engine.create({ range: session.range, text: session.text, ...fields });
+      } finally {
+        session.isCreating = false;
+      }
+      if (!rec || this.session !== session) return null;
+      session.recordId = rec.id;
+      if (rec.range) session.range = rec.range;
+      try { window.getSelection().removeAllRanges(); } catch (_) {}
+      return rec;
+    }
+
     async _pickColor(colorKey) {
       if (!this.session) return;
       const isRecolor = Boolean(this.session.recordId);
@@ -1520,13 +1539,7 @@
         const updated = await Promise.resolve(this.engine.update(this.session.recordId, { colorKey, intent: 'highlight' }));
         if (updated?.range) this.session.range = updated.range;
       } else {
-        const rec = await Promise.resolve(
-          this.engine.create({ range: this.session.range, text: this.session.text, colorKey, intent: 'highlight' })
-        );
-        if (!rec) return;
-        this.session.recordId = rec.id;
-        if (rec.range) this.session.range = rec.range;
-        try { window.getSelection().removeAllRanges(); } catch (_) {}
+        if (!(await this._createRecord({ colorKey, intent: 'highlight' }))) return;
       }
       if (this.onUserHighlight) this.onUserHighlight();
 
@@ -1562,19 +1575,7 @@
         );
         if (updated?.range) this.session.range = updated.range;
       } else {
-        const rec = await Promise.resolve(
-          this.engine.create({
-            range: this.session.range,
-            text: this.session.text,
-            colorKey: this.activeStampColor || 'slate',
-            intent: 'censor',
-            censorMode: 'blur'
-          })
-        );
-        if (!rec) return;
-        this.session.recordId = rec.id;
-        if (rec.range) this.session.range = rec.range;
-        try { window.getSelection().removeAllRanges(); } catch (_) {}
+        if (!(await this._createRecord({ colorKey: this.activeStampColor || 'slate', intent: 'censor', censorMode: 'blur' }))) return;
       }
       if (!this.isOpen || !this.session) return;
       this._render();
@@ -1596,13 +1597,12 @@
       this.reposition();
     }
 
-    async _convertNoteToSticky() {
+    async _convertNoteToSticky(triggerBtn = null) {
       if (!this.session?.recordId) return;
       const rec = this.engine.getById ? this.engine.getById(this.session.recordId) : null;
       const ta = this.popoverEl.querySelector('.note-ta');
       const noteText = (ta && ta.value.trim()) || (rec?.note || '').trim();
       if (!noteText) return;
-      const triggerBtn = this.popoverEl.querySelector('[data-action="to-sticky"]');
       const btnBox = triggerBtn ? triggerBtn.getBoundingClientRect() : null;
       const sourceRect = btnBox && (btnBox.width > 0 || btnBox.height > 0)
         ? { left: btnBox.left, top: btnBox.top, width: btnBox.width, height: btnBox.height }
@@ -1643,18 +1643,8 @@
       if (!this.session) return;
       let createdNewRecord = false;
       if (!this.session.recordId) {
-        const rec = await Promise.resolve(
-          this.engine.create({
-            range: this.session.range,
-            text: this.session.text,
-            colorKey: this.activeStampColor || 'amber'
-          })
-        );
-        if (!rec) return;
-        this.session.recordId = rec.id;
-        if (rec.range) this.session.range = rec.range;
+        if (!(await this._createRecord({ colorKey: this.activeStampColor || 'amber' }))) return;
         createdNewRecord = true;
-        try { window.getSelection().removeAllRanges(); } catch (_) {}
         if (this.onUserHighlight) this.onUserHighlight();
       }
       this.isNoteOpen = !this.isNoteOpen;
@@ -1673,6 +1663,7 @@
         }
       } else if (!createdNewRecord && this.mode === 'radial') {
         this.popoverEl.querySelector('.radial-note-drawer')?.classList.toggle('is-open', this.isNoteOpen);
+        this.popoverEl.querySelector('.radial-stage')?.classList.toggle('is-note-open', this.isNoteOpen);
         this.popoverEl.querySelector('[data-action="toggle-note"]')?.classList.toggle('is-active', this.isNoteOpen);
         this.reposition();
       } else {
@@ -1721,9 +1712,13 @@
       if (this.mode === 'stamp') this._startStampFade();
     }
 
-    _copy(btn) {
+    async _copy(btn) {
       if (!this.session) return;
-      copyTextSafe(this.session.text);
+      const what = this.session.recordId ? 'Highlighted text' : 'Selected text';
+      if (!(await copyTextSafe(this.session.text))) {
+        if (this.onToast) this.onToast("Couldn't copy. Select the text and press ⌘/Ctrl + C.");
+        return;
+      }
       btn.classList.add('is-success');
       btn.innerHTML = ICONS.check;
       setTimeout(() => {
@@ -1732,7 +1727,7 @@
           btn.innerHTML = ICONS.copy;
         }
       }, 1300);
-      if (this.onToast) this.onToast('Copied quote to clipboard');
+      if (this.onToast) this.onToast(`${what} copied`);
     }
 
     async _delete() {

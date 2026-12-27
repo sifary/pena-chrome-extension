@@ -43,9 +43,10 @@ const SettingsManager = (function() {
         cacheMaxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
       },
 
-      // Keyboard shortcuts enabled/disabled
+      // Keyboard shortcuts. Older versions stored `enabled: true` for anyone who saved any popup
+      // preference, so that value is ignored and only `optedIn` counts as the user's choice.
       shortcuts: {
-        enabled: false,
+        optedIn: false, // Same default as the popup checkbox
         bold: true,
         italic: true,
         code: true,
@@ -149,7 +150,8 @@ const SettingsManager = (function() {
      */
     async load() {
       return new Promise((resolve, reject) => {
-        chrome.storage.sync.get(null, (items) => {
+        // Only this module's own keys: save() writes back everything loaded here
+        chrome.storage.sync.get(Object.keys(DEFAULT_SETTINGS), (items) => {
           if (chrome.runtime.lastError) {
             console.error('[SettingsManager] Error loading settings:', chrome.runtime.lastError);
             currentSettings = this.getDefaultSettings();

@@ -1,7 +1,29 @@
 // Pena Service Worker Entry
 importScripts('shared/v2-constants.js', 'shared/floating-config.js', 'modules/dataMigration.js', 'utils/storage.js', 'modules/localDb.js');
 
+/** Reads a checkbox from the popup's Features tab. Everything is on until switched off. */
+async function isFeatureEnabled(name) {
+  const { exlibris } = await chrome.storage.sync.get(['exlibris']).catch(() => ({}));
+  return exlibris?.features?.[name] !== false;
+}
+
 // ========== CONTEXT MENU MANAGEMENT ==========
+
+async function syncContextMenus() {
+  if (await isFeatureEnabled('contextMenu')) {
+    createContextMenus();
+  } else {
+    chrome.contextMenus.removeAll();
+  }
+}
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'sync' || !changes.exlibris) return;
+  const { oldValue, newValue } = changes.exlibris;
+  if ((oldValue?.features?.contextMenu !== false) !== (newValue?.features?.contextMenu !== false)) {
+    syncContextMenus();
+  }
+});
 
 /**
  * Creates context menus for universal Unicode text formatting (idempotent across SW restarts)
@@ -161,7 +183,87 @@ function isAllowedTabUrl(rawUrl) {
   }
 }
 
+// ========== HIGHLIGHT STORAGE (SINGLE WRITER) ==========
+
+/**
+ * Pages, Side Panel and Reader View send only the highlights they changed. Changes are applied here
+ * one at a time, so no tab can overwrite another tab's highlights with its own copy.
+ */
+let highlightWriteQueue = Promise.resolve();
+
+function applyHighlightChanges(change) {
+  const result = highlightWriteQueue.then(() => writeHighlightChanges(change));
+  highlightWriteQueue = result.catch(() => {});
+  return result;
+}
+
+function toHighlightMap(value) {
+  const map = {};
+  for (const [key, record] of Object.entries(value && typeof value === 'object' ? value : {})) {
+    if (record && typeof record === 'object') map[record.id || key] = record;
+  }
+  return map;
+}
+
+async function writeHighlightChanges({ pageUrl, layerId, storageKey, upserts, deletes, clear }) {
+  const canonicalKey = `exl_highlights_v1_${layerId}_${pageUrl}`;
+  const targetKey = storageKey || canonicalKey;
+  // Pages read these older keys too, so a deleted highlight has to leave all of them.
+  const keys = [...new Set([
+    `exl_highlights_${layerId}_${pageUrl}`,
+    `exl_highlights_v2_${layerId}_${pageUrl}`,
+    canonicalKey,
+    targetKey
+  ])];
+  const stored = await chrome.storage.local.get(keys);
+  const maps = Object.fromEntries(keys.map((key) => [key, toHighlightMap(stored[key])]));
+  const updates = {};
+  // Imports can store a plain list instead of an { id: record } object; keep whichever is there
+  const stage = (key) => {
+    updates[key] = Array.isArray(stored[key]) ? Object.values(maps[key]) : maps[key];
+  };
+
+  for (const key of keys) {
+    const doomed = clear ? Object.keys(maps[key]) : deletes.filter((id) => maps[key][id]);
+    if (!doomed.length) continue;
+    doomed.forEach((id) => delete maps[key][id]);
+    stage(key);
+  }
+  if (upserts.length) {
+    upserts.forEach((record) => { maps[targetKey][record.id] = record; });
+    stage(targetKey);
+  }
+  if (Object.keys(updates).length) {
+    await chrome.storage.local.set(updates);
+  }
+
+  const remaining = Object.values(Object.assign({}, ...keys.map((key) => maps[key])));
+  await mirrorHighlightsToIdb(pageUrl, layerId, remaining).catch((err) => {
+    console.warn('[Background] Highlight mirror failed:', err?.message);
+  });
+  return remaining.length;
+}
+
+async function mirrorHighlightsToIdb(pageUrl, layerId, records) {
+  if (typeof LocalDb === 'undefined') return;
+  const keepIds = new Set(records.map((h) => h.id));
+  const existing = await LocalDb.getHighlightsByUrl(pageUrl).catch(() => []);
+  const stale = existing.filter((h) => (h.layerId || 'default') === layerId && !keepIds.has(h.id));
+  await Promise.all(stale.map((h) => LocalDb.deleteHighlight(h.id)));
+  if (records.length) {
+    await LocalDb.bulkPutHighlights(records.map((h) => ({
+      ...h,
+      pageUrl: h.pageUrl || pageUrl,
+      layerId: h.layerId || layerId,
+      updatedAt: h.updatedAt || h.timestamp || Date.now()
+    })));
+  }
+}
+
 const RECORDING_TRANSITION_STALE_MS = 12000;
+
+// Recordings a page is still sending, by recording id. A whole video is too large for one message.
+const recordingUploads = new Map();
 
 async function getRecordingState() {
   try {
@@ -405,6 +507,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           await new Promise((r) => setTimeout(r, 60));
         }
 
+        const enforceSizeCap = await isFeatureEnabled('recordingQuotaEnforced');
         const startOffscreen = async (videoOnly) => {
           const streamId = await getFreshStreamId();
           const payload = {
@@ -415,7 +518,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             url: tabUrl,
             layerId: request.layerId || 'default',
             maxDurationMs: request.maxDurationMs,
-            maxSizeBytes: request.maxSizeBytes
+            maxSizeBytes: request.maxSizeBytes,
+            enforceSizeCap
           };
           let r = await chrome.runtime.sendMessage(payload).catch(() => null);
           if (!r) {
@@ -507,15 +611,37 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
+  if (request.type === 'SAVE_RECORDING_CHUNK') {
+    try {
+      if (sender?.id !== chrome.runtime.id || !request.id || !/^data:(video|audio)\//i.test(request.dataUrl || '')) {
+        throw new Error('Unauthorized or invalid recording chunk');
+      }
+      if (request.index === 0) recordingUploads.set(request.id, []);
+      const chunks = recordingUploads.get(request.id);
+      if (chunks?.length !== request.index) throw new Error('Recording chunk out of order');
+      chunks.push(PenaV2.dataUrlToBlob(request.dataUrl, /^(video|audio)\//i));
+      sendResponse({ success: true });
+    } catch (err) {
+      recordingUploads.delete(request.id);
+      sendResponse({ success: false, error: err?.message || 'Failed to receive recording chunk' });
+    }
+    return false;
+  }
+
   if (request.type === 'SAVE_RECORDING_BLOB') {
     (async () => {
       try {
         const rec = request.recording || {};
-        if (!rec.id || typeof rec.dataUrl !== 'string' || !/^data:(video\/|audio\/|application\/octet-stream[;,])/i.test(rec.dataUrl)) {
+        const chunks = recordingUploads.get(rec.id);
+        recordingUploads.delete(rec.id);
+        if (!rec.id || (!chunks && (typeof rec.dataUrl !== 'string' || !/^data:(video\/|audio\/|application\/octet-stream[;,])/i.test(rec.dataUrl)))) {
           sendResponse({ success: false, error: 'Invalid or missing recording payload' });
           return;
         }
-        const blob = PenaV2.dataUrlToBlob(rec.dataUrl, /^(video\/|audio\/|application\/octet-stream$)/i);
+        const blob = chunks
+          ? new Blob(chunks, { type: rec.mimeType || 'video/webm' })
+          : PenaV2.dataUrlToBlob(rec.dataUrl, /^(video\/|audio\/|application\/octet-stream$)/i);
+        if (chunks && blob.size !== rec.sizeBytes) throw new Error('Recording arrived incomplete');
         let savedToIdb = false;
         if (typeof LocalDb !== 'undefined' && typeof LocalDb.saveRecordingBlob === 'function') {
           await LocalDb.saveRecordingBlob({
@@ -544,7 +670,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           layerId: rec.layerId || 'default',
           hasIdbBlob: savedToIdb
         };
-        if (!savedToIdb) meta.dataUrl = rec.dataUrl;
+        if (!savedToIdb) {
+          if (!rec.dataUrl) throw new Error('Recording database is unavailable');
+          meta.dataUrl = rec.dataUrl;
+        }
         const urlHash = (meta.url || '').substring(0, 50).replace(/[^a-zA-Z0-9]/g, '_');
         const storageKey = `exl_recordings_v1_${meta.layerId}_${urlHash}_${meta.id}`;
         await chrome.storage.local.set({ [storageKey]: meta });
@@ -706,37 +835,23 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
-  if (request.type === 'SYNC_HIGHLIGHTS_TO_IDB') {
-    if (sender?.id !== chrome.runtime.id) {
-      sendResponse({ success: false, error: 'Unauthorized sender' });
+  if (request.type === 'APPLY_HIGHLIGHT_CHANGES') {
+    const pageUrl = typeof request.pageUrl === 'string' ? request.pageUrl : '';
+    const storageKey = typeof request.storageKey === 'string' ? request.storageKey : '';
+    if (sender?.id !== chrome.runtime.id || !pageUrl || (storageKey && !storageKey.startsWith('exl_highlights_'))) {
+      sendResponse({ success: false, error: 'Unauthorized or invalid highlight change' });
       return false;
     }
-    (async () => {
-      try {
-        if (typeof LocalDb === 'undefined') {
-          sendResponse({ success: false, error: 'LocalDb unavailable' });
-          return;
-        }
-        const pageUrl = String(request.pageUrl || '');
-        const layerId = String(request.layerId || 'default');
-        const incoming = Array.isArray(request.highlights) ? request.highlights : [];
-        const incomingIds = new Set(incoming.map((h) => h && h.id).filter(Boolean));
-        const existing = pageUrl ? await LocalDb.getHighlightsByUrl(pageUrl).catch(() => []) : [];
-        const stale = existing.filter((h) => (h.layerId || 'default') === layerId && !incomingIds.has(h.id));
-        await Promise.all(stale.map((h) => LocalDb.deleteHighlight(h.id)));
-        if (incoming.length > 0) {
-          await LocalDb.bulkPutHighlights(incoming.map((h) => ({
-            ...h,
-            pageUrl: h.pageUrl || pageUrl,
-            layerId: h.layerId || layerId,
-            updatedAt: h.updatedAt || h.timestamp || Date.now()
-          })));
-        }
-        sendResponse({ success: true, count: incoming.length });
-      } catch (err) {
-        sendResponse({ success: false, error: err?.message });
-      }
-    })();
+    applyHighlightChanges({
+      pageUrl,
+      layerId: String(request.layerId || 'default'),
+      storageKey,
+      upserts: (Array.isArray(request.upserts) ? request.upserts : []).filter((h) => h && typeof h === 'object' && h.id),
+      deletes: (Array.isArray(request.deletes) ? request.deletes : []).map(String),
+      clear: request.clear === true
+    })
+      .then((count) => sendResponse({ success: true, count }))
+      .catch((err) => sendResponse({ success: false, error: err?.message || 'Failed to save highlights' }));
     return true;
   }
 
@@ -1299,7 +1414,7 @@ if (chrome.runtime?.onStartup) {
 
 chrome.runtime.onInstalled.addListener(async (details) => {
   console.log('[Background] Pena installed/updated:', details.reason);
-  createContextMenus();
+  syncContextMenus();
 
   const featureVersion = (typeof PenaV2 !== 'undefined' && PenaV2.FEATURE_ONBOARDING_VERSION) || '2.0.0';
 

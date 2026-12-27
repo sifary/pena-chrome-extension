@@ -30,6 +30,8 @@
 
   const HighlighterController = {
     isInitialized: false,
+    isFeatureOff: false, // "Web Highlighter" switched off in the popup
+    hasListeners: false,
     currentColor: null,
     bannerElement: null,
     currentUrl: null,
@@ -161,10 +163,14 @@
 
       try {
         // Check if feature is enabled (async - best practice)
-        const enabled = await this.isFeatureEnabled();
-        if (!enabled) {
+        await this.loadSettings();
+        this.isFeatureOff = !(await this.isFeatureEnabled());
+        if (this.isFeatureOff) {
           console.log('[HighlighterController] Feature disabled in settings');
           this.removeEarlyLayoutAdjustment();
+          // Text formatting, capture and recording have their own switches; also lets the highlighter be turned back on live
+          this.initTextTools();
+          this.setupListeners();
           return; // Early return (best practice)
         }
 
@@ -189,14 +195,7 @@
         }
         // BookmarkManager is initialized lazily on demand (showBookmarkDialog / openPanel) to avoid eager storage loads on every tab
 
-        // Initialize universal Unicode text formatting & keyboard shortcuts
-        if (typeof ContextMenuHandler !== 'undefined') {
-          ContextMenuHandler.init();
-        }
-        if (typeof KeyboardShortcuts !== 'undefined') {
-          const settingsObj = typeof SettingsManager !== 'undefined' ? SettingsManager.get() : {};
-          KeyboardShortcuts.init(settingsObj);
-        }
+        this.initTextTools();
 
         // Load banner mode preference before deciding what to render
         await this.loadBannerMode();
@@ -239,6 +238,40 @@
         console.error('[HighlighterController] Error during initialization:', error);
         // Don't set isInitialized on error - allows retry
       }
+    },
+
+    async loadSettings() {
+      if (typeof SettingsManager === 'undefined') return;
+      await SettingsManager.load().catch((error) => {
+        console.warn('[HighlighterController] Using default settings:', error?.message);
+      });
+    },
+
+    /**
+     * Initialize universal Unicode text formatting & keyboard shortcuts
+     */
+    initTextTools() {
+      if (typeof ContextMenuHandler !== 'undefined') {
+        ContextMenuHandler.init();
+      }
+      if (typeof KeyboardShortcuts !== 'undefined') {
+        KeyboardShortcuts.init(typeof SettingsManager !== 'undefined' ? SettingsManager.get() : {});
+      }
+    },
+
+    /**
+     * Apply preferences saved in the popup to this open page
+     */
+    async applySavedSettings() {
+      await this.loadSettings();
+      this.isFeatureOff = !(await this.isFeatureEnabled());
+      if (this.isFeatureOff) {
+        this.removeEarlyLayoutAdjustment();
+        this.cleanup();
+      } else {
+        await this.init();
+      }
+      this.initTextTools();
     },
 
     /**
@@ -935,7 +968,7 @@
         recordBtn.innerHTML = isRecording
           ? `<span class="exl-hl-btn-icon" aria-hidden="true">${BANNER_ICONS.stop}</span><span class="exl-hl-btn-label">Stop Rec</span>`
           : `<span class="exl-hl-btn-icon" aria-hidden="true">${BANNER_ICONS.record}</span><span class="exl-hl-btn-label">Record</span>`;
-        recordBtn.title = isRecording ? 'Stop recording and save' : 'Start tab recording (150MB cap)';
+        recordBtn.title = isRecording ? 'Stop recording and save' : 'Start tab recording';
         recordBtn.setAttribute('aria-label', recordBtn.title);
       };
 
@@ -954,7 +987,9 @@
           showActionToast('Recording saved. Opening Side Panel...');
         } else if (status === 'discarded') {
           setRecordLabel(false);
-          showActionToast('Recording discarded (limit hit).');
+          showActionToast(payload.reason === 'quota'
+            ? 'Recording could not be saved: storage is full.'
+            : 'Recording was empty, so nothing was saved.');
         } else if (status === 'error') {
           setRecordLabel(false);
           showActionToast('Recording failed. See console for details.');
@@ -3699,31 +3734,21 @@
      */
     setupListeners() {
       try {
-        // Storage change listener for feature toggle
-        chrome.storage.onChanged.addListener((changes, areaName) => {
-          try {
-            if (areaName === 'sync' && changes.exlibris) {
-              const newValue = changes.exlibris.newValue?.features?.highlighterEnabled;
-              const oldValue = changes.exlibris.oldValue?.features?.highlighterEnabled;
-              
-              if (newValue !== oldValue) {
-                if (newValue === false) {
-                  // Feature disabled - remove early adjustment and cleanup
-                  this.removeEarlyLayoutAdjustment();
-                  this.cleanup();
-                } else if (!this.isInitialized) {
-                  this.init();
-                }
-              }
-            }
-          } catch (error) {
-            // Error handling (best practice: log with context)
-            console.error('[HighlighterController] Error in storage change listener:', error);
-          }
-        });
-
-        // URL change detection for SPA navigation
+        // URL change detection for SPA navigation (cleanup() removes it, so it is set up on every init)
         this.setupUrlChangeDetection();
+
+        // The listeners below stay for the life of the page; adding them twice would run every command twice
+        if (this.hasListeners) return;
+        this.hasListeners = true;
+
+        // Popup preferences, applied one change at a time
+        let settingsApplied = Promise.resolve();
+        chrome.storage.onChanged.addListener((changes, areaName) => {
+          if (areaName !== 'sync' || !changes.exlibris) return;
+          settingsApplied = settingsApplied
+            .then(() => this.applySavedSettings())
+            .catch((error) => console.error('[HighlighterController] Error applying settings:', error));
+        });
 
         if (!this._floatingRecStatusHandler) {
           this._floatingRecStatusHandler = () => {
@@ -3734,6 +3759,7 @@
 
         // Sync per-site Highlighter disable changes & Floating Corner v2 config changes
         chrome.storage.onChanged.addListener(async (changes, area) => {
+          if (this.isFeatureOff) return; // init() reads the current values when it is switched on
           if (area === 'local' && changes.exl_hl_disabled_domains) {
             const domain = this.getCurrentDomainNormalized();
             const list = Array.isArray(changes.exl_hl_disabled_domains.newValue) ? changes.exl_hl_disabled_domains.newValue : [];
@@ -3787,6 +3813,10 @@
 
         chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           try {
+            if (this.isFeatureOff && ['createStickyFromHighlightNote', 'penaWorkspaceImported', 'toggleBanner'].includes(request.action)) {
+              sendResponse({ success: false, error: 'Web Highlighter is turned off' });
+              return true;
+            }
             if (request.action === 'showStickyNote') {
               if (typeof StickyNotes !== 'undefined' && typeof StickyNotes.showNote === 'function') {
                 ensureLayerActive(request.layerId)
@@ -3866,17 +3896,6 @@
                 sendResponse({ success: true });
               } else {
                 sendResponse({ success: false, error: 'RecordingManager unavailable' });
-              }
-              return true;
-            }
-            if (request.action === 'removeHighlightFromPage') {
-              const activeId = typeof LayerManager !== 'undefined' ? LayerManager.getActiveLayerId?.() : '';
-              const matchesLayer = !request.layerId || !activeId || request.layerId === activeId;
-              if (matchesLayer && typeof Highlighter !== 'undefined' && typeof Highlighter.removeHighlight === 'function' && request.highlightId) {
-                Highlighter.removeHighlight(request.highlightId);
-                sendResponse({ success: true });
-              } else {
-                sendResponse({ success: !matchesLayer });
               }
               return true;
             }

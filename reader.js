@@ -177,10 +177,6 @@
     return 'default';
   }
 
-  function getHighlightStorageKey(url, layerId = 'default') {
-    return `exl_highlights_v1_${layerId}_${url}`;
-  }
-
   let currentLayerId = 'default';
 
   async function loadHighlightsForUrl(url) {
@@ -219,40 +215,24 @@
     }
   }
 
-  async function persistHighlightsForUrl() {
-    if (!currentSourceUrl) return;
-    const layerId = currentLayerId || 'default';
-    const layerHighlights = pageHighlights.filter((h) => !h.layerId || h.layerId === layerId || h.layerId === 'default');
-    const storageKey = getHighlightStorageKey(currentSourceUrl, layerId);
+  /**
+   * Save one created, edited or deleted highlight. Only that highlight is sent, so highlights
+   * added on the live page while Reader View is open are left alone.
+   */
+  async function persistHighlightChange(hl, { deleted = false } = {}) {
+    if (!currentSourceUrl || !hl) return;
+    const layerId = hl.layerId || currentLayerId || 'default';
     try {
-      // Match modules/highlighter.js canonical keyed-object format { [id]: record }
-      const existing = (await chrome.storage.local.get([storageKey]))[storageKey];
-      const mapObj = {};
-      if (existing && !Array.isArray(existing) && typeof existing === 'object') {
-        Object.assign(mapObj, existing);
-      }
-      const activeIds = new Set(layerHighlights.map((h) => h.id));
-      for (const k of Object.keys(mapObj)) {
-        if (!activeIds.has(k)) delete mapObj[k];
-      }
-      for (const h of layerHighlights) {
-        mapObj[h.id] = { ...h, layerId };
-      }
-      await chrome.storage.local.set({ [storageKey]: mapObj });
-      if (typeof LocalDb !== 'undefined' && typeof LocalDb.bulkPutHighlights === 'function') {
-        let domain = '';
-        try { domain = new URL(currentSourceUrl).hostname.replace(/^www\./, ''); } catch (_) {}
-        await LocalDb.bulkPutHighlights(pageHighlights.map((h) => ({
-          ...h,
-          pageUrl: h.pageUrl || h.url || currentSourceUrl,
-          pageTitle: h.pageTitle || currentTitle || domain,
-          domain: h.domain || domain,
-          layerId: h.layerId || layerId,
-          updatedAt: h.updatedAt || Date.now()
-        })));
-      }
+      const response = await chrome.runtime.sendMessage({
+        type: 'APPLY_HIGHLIGHT_CHANGES',
+        pageUrl: currentSourceUrl,
+        layerId,
+        ...(deleted ? { deletes: [hl.id] } : { upserts: [{ ...hl, layerId }] })
+      });
+      if (!response?.success) throw new Error(response?.error || 'No response');
     } catch (err) {
-      console.warn('[Reader] Failed persisting highlights:', err);
+      console.warn('[Reader] Failed persisting highlight:', err);
+      showToast('Highlight change was not saved. Try again.');
     }
   }
 
@@ -412,7 +392,7 @@
           censorMode: censorMode || 'blur',
           note: '',
           tags: [],
-          layerId: 'default',
+          layerId: currentLayerId || 'default',
           url: currentSourceUrl,
           pageUrl: currentSourceUrl,
           pageTitle: currentTitle,
@@ -437,7 +417,7 @@
         if (!spans.length) return null;
 
         pageHighlights.push(record);
-        await persistHighlightsForUrl();
+        await persistHighlightChange(record);
         renderHighlightsSidebar();
 
         if (typeof window.PenaV2?.recordCapability === 'function') {
@@ -466,7 +446,7 @@
         const spans = Array.from(el.article.querySelectorAll(`.exl-hl-highlight[data-highlight-id="${CSS.escape(id)}"]`));
         spans.forEach((span) => applySpanVisuals(span, hl));
 
-        await persistHighlightsForUrl();
+        await persistHighlightChange(hl);
         renderHighlightsSidebar();
         return {
           ...hl,
@@ -476,8 +456,9 @@
       },
       async delete(id) {
         unwrapHighlightSpans(id);
+        const removed = pageHighlights.find((h) => h.id === id);
         pageHighlights = pageHighlights.filter((h) => h.id !== id);
-        await persistHighlightsForUrl();
+        await persistHighlightChange(removed, { deleted: true });
         try {
           if (typeof LocalDb !== 'undefined' && typeof LocalDb.deleteHighlight === 'function') {
             await LocalDb.deleteHighlight(id);

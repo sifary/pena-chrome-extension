@@ -8,6 +8,7 @@ const RecordingManager = (function() {
 
   const MAX_SIZE_BYTES = 150 * 1024 * 1024; // 150MB hard cap
   const MAX_DURATION_MS = 10 * 60 * 1000; // 10 minutes
+  const SAVE_CHUNK_BYTES = 8 * 1024 * 1024; // Chrome rejects messages over 64MB
   const MIME_PREFERRED_MP4 = 'video/mp4;codecs=avc1.42E01E,mp4a.40.2';
   const MIME_FALLBACK_WEBM = 'video/webm;codecs=vp9,opus';
   const MIME_FALLBACK_WEBM_VP8 = 'video/webm;codecs=vp8,opus';
@@ -46,6 +47,7 @@ const RecordingManager = (function() {
   let stopTimer = null;
   let onStatus = null;
   let isStopping = false;
+  let stopReason = '';
   let isOffscreenRecording = false;
   let pillElement = null;
   let pillTimerInterval = null;
@@ -358,11 +360,16 @@ const RecordingManager = (function() {
 
   function notifyStatus(status, extra = {}) {
     const payload = { status, ...extra };
+    if (status === 'recording') stopReason = '';
+    if (status === 'stopping') stopReason = extra.reason || '';
 
     if (status === 'error' && extra?.error) {
       showRecordingToast(`Recording failed: ${extra.error}`, true);
     } else if (status === 'saved') {
-      showRecordingToast('Recording saved to Videos panel', false, { recordingId: extra?.recordingId || null });
+      const limit = { size: '150 MB limit', duration: 'time limit' }[stopReason];
+      showRecordingToast(limit
+        ? `Recording stopped at the ${limit} and was saved to Videos panel`
+        : 'Recording saved to Videos panel', false, { recordingId: extra?.recordingId || null });
     } else if (status === 'discarded') {
       showRecordingToast(`Recording discarded (${extra?.reason || 'empty'})`, true);
     }
@@ -382,8 +389,12 @@ const RecordingManager = (function() {
     }
   }
 
+  function isSizeCapEnabled() {
+    return typeof SettingsManager === 'undefined' || SettingsManager.isFeatureEnabled('recordingQuotaEnforced');
+  }
+
   function stopIfOversize(approxBytes) {
-    if (approxBytes > MAX_SIZE_BYTES && mediaRecorder && !isStopping) {
+    if (approxBytes > MAX_SIZE_BYTES && isSizeCapEnabled() && mediaRecorder && !isStopping) {
       isStopping = true;
       logWarn('[RecordingManager] Size cap reached, stopping recording');
       notifyStatus('stopping', { reason: 'size' });
@@ -557,20 +568,11 @@ const RecordingManager = (function() {
     const blob = new Blob(recordedChunks, { type: activeMimeType });
     const sizeBytes = blob.size;
 
-    if (sizeBytes > MAX_SIZE_BYTES) {
-      logWarn('[RecordingManager] Discarding recording over cap', { sizeBytes });
-      notifyStatus('discarded', { reason: 'size', sizeBytes });
-      clearState();
-      return;
-    }
-
     try {
-      const dataUrl = await blobToDataUrl(blob);
       const poster = await createPoster(blob);
       const layerId = resolveLayerId();
       const recordingData = {
         id: `recording_${Date.now()}_${Math.random().toString(36).substr(2, 8)}`,
-        dataUrl,
         poster,
         timestamp: Date.now(),
         url: window.location.href,
@@ -597,7 +599,7 @@ const RecordingManager = (function() {
       }
 
       try {
-        await saveRecording(recordingData);
+        await saveRecording(recordingData, blob);
       } catch (err) {
         logWarn('[RecordingManager] Recording dropped while saving (likely quota)', err);
         notifyStatus('discarded', { reason: 'quota', sizeBytes });
@@ -660,30 +662,38 @@ const RecordingManager = (function() {
     return null;
   }
 
-  async function saveRecording(recordingData) {
-    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-      try {
-        const resp = await chrome.runtime.sendMessage({
-          type: 'SAVE_RECORDING_BLOB',
-          recording: recordingData
+  async function saveRecording(recordingData, blob) {
+    try {
+      const type = activeMimeType.split(';')[0];
+      for (let index = 0; index * SAVE_CHUNK_BYTES < blob.size; index++) {
+        const start = index * SAVE_CHUNK_BYTES;
+        await sendToBackground({
+          type: 'SAVE_RECORDING_CHUNK',
+          id: recordingData.id,
+          index,
+          dataUrl: await blobToDataUrl(blob.slice(start, start + SAVE_CHUNK_BYTES, type))
         });
-        if (resp && resp.success) {
-          return;
-        }
-      } catch (err) {
-        logWarn('[RecordingManager] Background IDB save failed, falling back to storage.local', err);
       }
+      await sendToBackground({ type: 'SAVE_RECORDING_BLOB', recording: recordingData });
+      return;
+    } catch (err) {
+      logWarn('[RecordingManager] Background IDB save failed, falling back to storage.local', err);
     }
     const urlHash = (recordingData.url || '').substring(0, 50).replace(/[^a-zA-Z0-9]/g, '_');
     const storageKey = `exl_recordings_v1_${recordingData.layerId}_${urlHash}_${recordingData.id}`;
-    await chrome.storage.local.set({ [storageKey]: recordingData });
+    await chrome.storage.local.set({ [storageKey]: { ...recordingData, dataUrl: await blobToDataUrl(blob) } });
+  }
+
+  async function sendToBackground(message) {
+    const response = await chrome.runtime.sendMessage(message);
+    if (!response?.success) throw new Error(response?.error || 'No response from background');
   }
 
   function blobToDataUrl(blob) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result);
-      reader.onerror = reject;
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
       reader.readAsDataURL(blob);
     });
   }

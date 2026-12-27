@@ -1273,36 +1273,37 @@ async function persistHighlightPatch(hl, patch) {
     } catch (_) {}
   }
 
-  const targetKey = hl.storageKey || (hl.url ? `exl_highlights_v1_${hl.layerId || 'default'}_${hl.url}` : '');
-  if (targetKey) {
-    const res = await chrome.storage.local.get([targetKey]);
-    const cur = res[targetKey];
-    if (Array.isArray(cur)) {
-      const nextArr = cur.map((x) => {
-        if (x && x.id === hl.id) {
-          const copy = { ...x, ...patch, updatedAt: Date.now() };
-          if (patch.note === '') delete copy.note;
-          return copy;
-        }
-        return x;
-      });
-      await chrome.storage.local.set({ [targetKey]: nextArr });
-    } else if (cur && typeof cur === 'object') {
-      const nextObj = { ...cur };
-      let matched = false;
-      for (const [k, v] of Object.entries(nextObj)) {
-        if (k === hl.id || (v && v.id === hl.id)) {
-          const copy = { ...v, ...patch, updatedAt: Date.now() };
-          if (patch.note === '') delete copy.note;
-          nextObj[k] = copy;
-          matched = true;
-        }
-      }
-      if (matched) {
-        await chrome.storage.local.set({ [targetKey]: nextObj });
-      }
-    }
+  const record = await readStoredHighlight(hl);
+  if (record) {
+    const next = { ...record, ...patch, updatedAt: Date.now() };
+    if (patch.note === '') delete next.note;
+    await saveHighlightChange(hl, { upserts: [next] });
   }
+}
+
+function getHighlightStorageKey(hl) {
+  return hl.storageKey || (hl.url ? `exl_highlights_v1_${hl.layerId || 'default'}_${hl.url}` : '');
+}
+
+async function readStoredHighlight(hl) {
+  const key = getHighlightStorageKey(hl);
+  if (!key) return null;
+  const stored = (await chrome.storage.local.get([key]))[key];
+  if (!stored || typeof stored !== 'object') return null;
+  const match = Object.entries(stored).find(([k, v]) => v && (v.id === hl.id || k === hl.id));
+  return match ? { ...match[1], id: hl.id } : null;
+}
+
+// Highlight writes go through the service worker so they cannot collide with a page saving at the same time.
+async function saveHighlightChange(hl, change) {
+  const response = await chrome.runtime.sendMessage({
+    type: 'APPLY_HIGHLIGHT_CHANGES',
+    pageUrl: hl.url,
+    layerId: hl.layerId || 'default',
+    storageKey: getHighlightStorageKey(hl),
+    ...change
+  });
+  if (!response?.success) throw new Error(response?.error || 'Highlight change was not saved');
 }
 
 async function renderHighlights() {
@@ -1689,45 +1690,28 @@ async function renderHighlights() {
       if (hl.url) openSafeTabUrl(hl.url);
     });
     card.querySelector('.btn-hl-del').addEventListener('click', async () => {
-      let backupVal = null;
-      if (typeof LocalDb !== 'undefined' && typeof LocalDb.deleteHighlight === 'function') {
-        await LocalDb.deleteHighlight(hl.id).catch(() => {});
-      }
-      if (hl.storageKey) {
-        const res = await chrome.storage.local.get([hl.storageKey]);
-        const cur = res[hl.storageKey];
-        if (cur !== undefined) backupVal = cur;
-        if (Array.isArray(cur)) {
-          await chrome.storage.local.set({ [hl.storageKey]: cur.filter(x => x && x.id !== hl.id) });
-        } else if (cur && typeof cur === 'object') {
-          const next = { ...cur };
-          delete next[hl.id];
-          for (const [k, v] of Object.entries(next)) {
-            if (v && v.id === hl.id) delete next[k];
-          }
-          await chrome.storage.local.set({ [hl.storageKey]: next });
-        }
-      }
+      const hasDb = typeof LocalDb !== 'undefined' && typeof LocalDb.deleteHighlight === 'function';
+      const record = await readStoredHighlight(hl);
+      const dbRecord = hasDb ? await LocalDb.getHighlight(hl.id).catch(() => null) : null;
       try {
-        const tabs = await chrome.tabs.query({});
-        tabs.forEach((t) => {
-          if (t.id && (!hl.url || t.url === hl.url)) {
-            chrome.tabs.sendMessage(t.id, {
-              action: 'removeHighlightFromPage',
-              highlightId: hl.id,
-              layerId: hl.layerId || ''
-            }).catch(() => {});
-          }
-        });
-      } catch (_) {}
+        // Open tabs notice the storage change and take the highlight off the page themselves
+        if (record) await saveHighlightChange(hl, { deletes: [hl.id] });
+        if (hasDb) await LocalDb.deleteHighlight(hl.id);
+      } catch (err) {
+        console.warn('[SidePanel] Highlight delete failed:', err);
+        showSpToast('Could not delete the highlight. Try again.');
+        return;
+      }
       renderHighlights();
       showSpToast('Highlight deleted.', {
         onUndo: async () => {
-          if (hl.storageKey && backupVal !== null) {
-            await chrome.storage.local.set({ [hl.storageKey]: backupVal });
-          }
-          if (typeof LocalDb !== 'undefined' && typeof LocalDb.bulkPutHighlights === 'function') {
-            await LocalDb.bulkPutHighlights([hl]).catch(() => {});
+          try {
+            // Put back this highlight only; others may have been added since
+            if (record) await saveHighlightChange(hl, { upserts: [record] });
+            else if (dbRecord) await LocalDb.putHighlight(dbRecord);
+          } catch (err) {
+            console.warn('[SidePanel] Highlight restore failed:', err);
+            showSpToast('Could not restore the highlight.');
           }
           renderHighlights();
         }

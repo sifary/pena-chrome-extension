@@ -121,6 +121,131 @@
     return parts.join(' > ');
   }
 
+  /**
+   * Returns count(from, to): how many different ids below `limit` appear in stream[from, to).
+   * Bounds may only move forward, which keeps the total cost to one pass over the stream.
+   */
+  function slidingDistinctCount(stream, idCount, limit) {
+    const seen = new Int32Array(idCount);
+    let distinct = 0;
+    let left = 0;
+    let right = 0;
+    return (from, to) => {
+      for (; right < to; right++) {
+        if (stream[right] < limit && seen[stream[right]]++ === 0) distinct++;
+      }
+      for (; left < from; left++) {
+        if (stream[left] < limit && --seen[stream[left]] === 0) distinct--;
+      }
+      return distinct;
+    };
+  }
+
+  /**
+   * Find the run of words in `text` most similar to `exact` (first and shortest on a tie).
+   * Gives the same answer as calling computeSimilarity on every window. Growing a window by one word
+   * only adds trigrams and words, so scores are updated as it grows instead of recomputed each time.
+   */
+  function findBestFuzzyWindow(exact, text, threshold) {
+    const target = normalizeText(exact);
+    if (!target) return null;
+
+    // Numbers are much cheaper Map keys than three-letter strings (a target under 3 letters gives NaN: no match)
+    const trigramKey = (str, at) => (str.charCodeAt(at) * 65536 + str.charCodeAt(at + 1)) * 65536 + str.charCodeAt(at + 2);
+    const trigramIds = new Map([...buildTrigrams(target)].map((g, id) => [trigramKey(g, 0), id]));
+    const wordIds = new Map([...new Set(target.split(' '))].map((w, id) => [w, id]));
+    const targetTrigrams = trigramIds.size; // Ids below these counts belong to the target
+    const targetWords = wordIds.size;
+    const idFor = (ids, key) => {
+      let id = ids.get(key);
+      if (id === undefined) {
+        id = ids.size;
+        ids.set(key, id);
+      }
+      return id;
+    };
+
+    const words = [];
+    let normalized = '';
+    for (const match of String(text || '').matchAll(/\S+/g)) {
+      const word = match[0].toLowerCase();
+      if (words.length) normalized += ' ';
+      const from = normalized.length;
+      normalized += word;
+      words.push({
+        start: match.index,
+        end: match.index + match[0].length,
+        from,
+        trigramEnd: normalized.length - 2, // Trigrams starting before this fit inside the word's end
+        id: idFor(wordIds, word)
+      });
+    }
+    const trigrams = new Int32Array(Math.max(0, normalized.length - 2));
+    for (let p = 0; p < trigrams.length; p++) {
+      trigrams[p] = idFor(trigramIds, trigramKey(normalized, p));
+    }
+
+    const targetLength = Math.max(2, target.split(' ').length);
+    const minWords = Math.max(2, Math.floor(targetLength * 0.65));
+    const maxWords = Math.min(words.length, Math.ceil(targetLength * 1.45));
+
+    // For every start, cap the score any window there could reach, and skip hopeless starts.
+    // The longest window holds the most matches; the shortest already holds this much other text.
+    const wordStream = Int32Array.from(words, (word) => word.id);
+    const trigramHitsWithin = slidingDistinctCount(trigrams, trigramIds.size, targetTrigrams);
+    const trigramsWithin = slidingDistinctCount(trigrams, trigramIds.size, Infinity);
+    const wordHitsWithin = slidingDistinctCount(wordStream, wordIds.size, targetWords);
+    const wordsWithin = slidingDistinctCount(wordStream, wordIds.size, Infinity);
+    const highestJaccard = (hits, targetSize, windowSize) => hits / Math.max(targetSize, targetSize + windowSize - hits);
+
+    const trigramSeenAt = new Int32Array(trigramIds.size).fill(-1);
+    const wordSeenAt = new Int32Array(wordIds.size).fill(-1);
+    let best = null;
+
+    for (let i = 0; i + minWords <= words.length; i++) {
+      const last = Math.min(words.length, i + maxWords) - 1;
+      const { from } = words[i];
+      const highestPossible = highestJaccard(
+        trigramHitsWithin(from, words[last].trigramEnd),
+        targetTrigrams,
+        trigramsWithin(from, words[i + minWords - 1].trigramEnd)
+      ) * 0.65 + highestJaccard(
+        wordHitsWithin(i, last + 1),
+        targetWords,
+        wordsWithin(i, i + minWords)
+      ) * 0.35;
+      if (highestPossible + 1e-9 < (best ? best.similarity : threshold)) continue;
+
+      let trigramCount = 0;
+      let trigramHits = 0;
+      let wordCount = 0;
+      let wordHits = 0;
+      let p = from;
+      for (let j = i; j <= last; j++) {
+        const word = words[j];
+        if (wordSeenAt[word.id] !== i) {
+          wordSeenAt[word.id] = i;
+          wordCount++;
+          if (word.id < targetWords) wordHits++;
+        }
+        for (; p < word.trigramEnd; p++) {
+          const id = trigrams[p];
+          if (trigramSeenAt[id] === i) continue;
+          trigramSeenAt[id] = i;
+          trigramCount++;
+          if (id < targetTrigrams) trigramHits++;
+        }
+        if (j - i + 1 < minWords) continue;
+        const similarity = (trigramHits / (targetTrigrams + trigramCount - trigramHits)) * 0.65
+          + (wordHits / (targetWords + wordCount - wordHits)) * 0.35;
+        if (similarity >= threshold && (!best || similarity > best.similarity)) {
+          best = { start: words[i].start, end: word.end, similarity };
+        }
+      }
+    }
+    return best;
+  }
+
   function buildTextIndex(rootEl) {
     const base = rootEl || document.body;
     if (!base) return { fullText: '', entries: [] };
@@ -428,43 +553,16 @@
       winEnd = Math.min(fullText.length, position.end + 600);
     }
 
-    // Slide word-aligned windows inside [winStart, winEnd]
     const slice = fullText.slice(winStart, winEnd);
-    const wordStarts = [];
-    const wordRe = /\S+/g;
-    let m;
-    while ((m = wordRe.exec(slice)) !== null) {
-      wordStarts.push({ start: m.index, end: m.index + m[0].length });
-    }
-    const targetWordCount = Math.max(2, normalizeText(exact).split(' ').length);
-    const minWords = Math.max(2, Math.floor(targetWordCount * 0.65));
-    const maxWords = Math.min(wordStarts.length, Math.ceil(targetWordCount * 1.45));
-
-    let best = null;
-    for (let i = 0; i < wordStarts.length; i++) {
-      for (let len = minWords; len <= maxWords && i + len <= wordStarts.length; len++) {
-        const sOff = wordStarts[i].start;
-        const eOff = wordStarts[i + len - 1].end;
-        const cand = slice.slice(sOff, eOff);
-        const sim = computeSimilarity(exact, cand);
-        if (sim >= FUZZY_THRESHOLD && (!best || sim > best.similarity)) {
-          best = {
-            start: winStart + sOff,
-            end: winStart + eOff,
-            liveText: cand,
-            similarity: sim
-          };
-        }
-      }
-    }
+    const best = findBestFuzzyWindow(exact, slice, FUZZY_THRESHOLD);
 
     if (best) {
-      const range = createRangeFromOffsets(index.entries, best.start, best.end);
+      const range = createRangeFromOffsets(index.entries, winStart + best.start, winStart + best.end);
       if (range) {
         return {
           status: 'changed',
           range,
-          liveText: best.liveText,
+          liveText: slice.slice(best.start, best.end),
           similarity: best.similarity
         };
       }
@@ -552,6 +650,7 @@
     captureAnchor,
     wrapRangeSafely,
     computeSimilarity,
+    findBestFuzzyWindow,
     resolveAnchor
   };
 })(typeof window !== 'undefined' ? window : self);

@@ -308,10 +308,6 @@ const Highlighter = (function() {
     }));
   }
 
-  function isLocalDbAvailable() {
-    return typeof LocalDb !== 'undefined' && typeof LocalDb.getAllHighlights === 'function';
-  }
-
   function getPersistenceContext() {
     const layerId = typeof LayerManager !== 'undefined' ? LayerManager.getActiveLayerId() : 'default';
     return {
@@ -361,6 +357,8 @@ const Highlighter = (function() {
       document.addEventListener('tm:surfaces-updated', tmSurfacesListener);
     }
 
+    // Listen before loading so a change saved during start-up is not missed
+    chrome.storage.onChanged.addListener(onStoredHighlightsChanged);
     await loadHighlights();
     await renderHighlights(); // Wait for initial render
     setupContextMenu();
@@ -1465,19 +1463,6 @@ const Highlighter = (function() {
     return `${STORAGE_PREFIX}v2_${layerId}_${window.location.href}`;
   }
 
-  function syncHighlightsToExtensionIdb() {
-    try {
-      if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
-      const { layerId, pageUrl } = getPersistenceContext();
-      chrome.runtime.sendMessage({
-        type: 'SYNC_HIGHLIGHTS_TO_IDB',
-        pageUrl,
-        layerId,
-        highlights: Object.values(highlights)
-      }).catch(() => {});
-    } catch (_) {}
-  }
-
   async function maybeAutoSavePageVersion() {
     try {
       if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
@@ -1533,112 +1518,110 @@ const Highlighter = (function() {
     } catch (_) {}
   }
 
+  function toHighlightMap(value) {
+    const map = {};
+    for (const [key, record] of Object.entries(value && typeof value === 'object' ? value : {})) {
+      if (record && typeof record === 'object') map[record.id || key] = record;
+    }
+    return map;
+  }
+
+  function getHighlightStorageKeys() {
+    // Oldest first, so the canonical v1 key wins when the same highlight is in more than one
+    return [getOldStorageKey(), getV2FallbackStorageKey(), getStorageKey()];
+  }
+
+  async function readStoredHighlights() {
+    const keys = getHighlightStorageKeys();
+    const stored = await chrome.storage.local.get(keys);
+    return Object.assign({}, ...keys.map((key) => toHighlightMap(stored[key])));
+  }
+
   /**
    * Load highlights from storage (with backward compatibility for v1, v2, and legacy keys)
    */
   async function loadHighlights() {
-    const { layerId, pageUrl } = getPersistenceContext();
-
-    if (isLocalDbAvailable()) {
-      try {
-        const all = await LocalDb.getAllHighlights();
-        const scoped = all.filter((item) => item.pageUrl === pageUrl && item.layerId === layerId);
-        if (scoped.length > 0) {
-          highlights = scoped.reduce((acc, item) => {
-            acc[item.id] = item;
-            return acc;
-          }, {});
-          console.log('[Highlighter] Loaded', scoped.length, 'highlights from LocalDb');
-          return;
-        }
-      } catch (error) {
-        console.warn('[Highlighter] LocalDb load failed, falling back to chrome.storage:', error);
-      }
+    try {
+      highlights = await readStoredHighlights();
+      console.log('[Highlighter] Loaded', Object.keys(highlights).length, 'highlights');
+    } catch (error) {
+      console.error('[Highlighter] Error loading highlights:', error);
+      highlights = {};
     }
-
-    return new Promise((resolve) => {
-      const key = getStorageKey();
-      const v2Key = getV2FallbackStorageKey();
-      const oldKey = getOldStorageKey();
-      
-      chrome.storage.local.get([key, v2Key, oldKey], async (result) => {
-        if (chrome.runtime.lastError) {
-          console.error('[Highlighter] Error loading highlights:', chrome.runtime.lastError);
-          highlights = {};
-          resolve();
-          return;
-        }
-        
-        // Merge legacy -> v2 -> canonical v1 so imported v2-only keys always restore
-        highlights = {
-          ...(result[oldKey] || {}),
-          ...(result[v2Key] || {}),
-          ...(result[key] || {})
-        };
-
-        if (isLocalDbAvailable() && Object.keys(highlights).length > 0) {
-          try {
-            await persistHighlightsToLocalDb();
-          } catch (error) {
-            console.warn('[Highlighter] Failed to migrate highlights to LocalDb:', error);
-          }
-        }
-        
-        console.log('[Highlighter] Loaded', Object.keys(highlights).length, 'highlights');
-        resolve();
-      });
-    });
   }
 
   /**
-   * Save highlights to storage
+   * Save only what this tab changed. The service worker applies changes one at a time,
+   * so tabs on the same page never overwrite each other's highlights.
    */
-  async function saveHighlights() {
-    if (isLocalDbAvailable()) {
-      try {
-        await persistHighlightsToLocalDb();
-        console.log('[Highlighter] Saved', Object.keys(highlights).length, 'highlights to LocalDb');
-        return;
-      } catch (error) {
-        console.warn('[Highlighter] LocalDb save failed, falling back to chrome.storage:', error);
-      }
-    }
+  async function saveHighlightChanges({ upsertIds = [], deleteIds = [], clear = false }) {
+    const upserts = upsertIds.map((id) => highlights[id]).filter(Boolean);
+    if (!clear && !upserts.length && !deleteIds.length) return true;
+    const change = {
+      type: 'APPLY_HIGHLIGHT_CHANGES',
+      ...getPersistenceContext(),
+      upserts: JSON.parse(JSON.stringify(upserts)),
+      deletes: deleteIds,
+      clear
+    };
 
-    return new Promise((resolve) => {
-      const key = getStorageKey();
-      chrome.storage.local.set({ [key]: highlights }, () => {
-        if (chrome.runtime.lastError) {
-          console.error('[Highlighter] Error saving highlights:', chrome.runtime.lastError);
-        } else {
-          console.log('[Highlighter] Saved', Object.keys(highlights).length, 'highlights');
-          syncHighlightsToExtensionIdb();
-        }
-        resolve();
-      });
-    });
+    let failure = '';
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await chrome.runtime.sendMessage(change);
+        if (response?.success) return true;
+        failure = response?.error || 'No response';
+      } catch (error) {
+        failure = error?.message || String(error);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    console.error('[Highlighter] Error saving highlights:', failure);
+    showToast('Highlight change was not saved. Reload the page and try again.');
+    return false;
   }
 
-  async function persistHighlightsToLocalDb() {
-    const { layerId, pageUrl } = getPersistenceContext();
-    const incomingIds = Object.keys(highlights);
-    const existing = await LocalDb.getAllHighlights();
-    const scopedExisting = existing.filter((item) => item.pageUrl === pageUrl && item.layerId === layerId);
-    const staleIds = scopedExisting.map((item) => item.id).filter((id) => !incomingIds.includes(id));
+  /**
+   * Follow highlight changes saved elsewhere: another tab, the Side Panel or Reader View
+   */
+  async function onStoredHighlightsChanged(changes, areaName) {
+    if (areaName !== 'local') return;
+    for (const key of getHighlightStorageKeys()) {
+      if (!changes[key]) continue;
+      const before = toHighlightMap(changes[key].oldValue);
+      const after = toHighlightMap(changes[key].newValue);
 
-    // Remove stale records for this page/layer
-    await Promise.all(staleIds.map((id) => LocalDb.deleteHighlight(id)));
+      const removedIds = Object.keys(before).filter((id) => !after[id] && highlights[id]);
+      if (removedIds.length) {
+        // The same highlight can still be stored under another key (for example during a migration)
+        const stored = await readStoredHighlights();
+        removedIds.filter((id) => !stored[id]).forEach(dropHighlight);
+      }
 
-    // Upsert current highlights
-    await Promise.all(incomingIds.map((id) => {
-      const record = highlights[id] || {};
-      return LocalDb.putHighlight({
-        ...record,
-        id,
-        pageUrl,
-        layerId,
-        updatedAt: record.timestamp || record.updatedAt || Date.now()
-      });
-    }));
+      for (const [id, record] of Object.entries(after)) {
+        const mine = highlights[id];
+        if (mine ? (mine.updatedAt || 0) >= (record.updatedAt || 0) : Boolean(before[id])) continue;
+        await showStoredHighlight(record);
+      }
+    }
+    syncV2InteractionListeners();
+    syncContentObserver();
+  }
+
+  async function showStoredHighlight(record) {
+    highlights[record.id] = record;
+    const spans = document.querySelectorAll(`[data-highlight-id="${record.id}"]`);
+    if (spans.length) {
+      spans.forEach((span) => applySpanAppearance(span, record, span.parentElement));
+      return;
+    }
+    const res = await renderSingleHighlight(record);
+    if (res?.rendered) {
+      pendingHighlights.delete(record.id);
+    } else {
+      pendingHighlights.add(record.id);
+      scheduleOrphanSettleCheck();
+    }
   }
 
   /**
@@ -1751,7 +1734,7 @@ const Highlighter = (function() {
     if (typeof LayerManager !== 'undefined' && typeof LayerManager.ensurePersisted === 'function') {
       await LayerManager.ensurePersisted();
     }
-    await saveHighlights();
+    await saveHighlightChanges({ upsertIds: [highlightId] });
     syncV2InteractionListeners();
     const colorKey = typeof PenaV2 !== 'undefined' && PenaV2.normalizeColorIdToKey
       ? PenaV2.normalizeColorIdToKey(currentColor.id)
@@ -1783,9 +1766,9 @@ const Highlighter = (function() {
   }
 
   /**
-   * Remove a highlight by ID
+   * Take a highlight off the page and out of memory, without touching storage
    */
-  async function removeHighlight(highlightId) {
+  function dropHighlight(highlightId) {
     document.querySelectorAll(`[data-highlight-id="${highlightId}"]`).forEach((span) => {
       const parent = span.parentNode;
       if (!parent) return;
@@ -1798,7 +1781,14 @@ const Highlighter = (function() {
 
     delete highlights[highlightId];
     pendingHighlights.delete(highlightId);
-    await saveHighlights();
+  }
+
+  /**
+   * Remove a highlight by ID
+   */
+  async function removeHighlight(highlightId) {
+    dropHighlight(highlightId);
+    await saveHighlightChanges({ deleteIds: [highlightId] });
     syncV2InteractionListeners();
     syncContentObserver();
     
@@ -1822,7 +1812,8 @@ const Highlighter = (function() {
       if (!firstParent && span.parentElement) firstParent = span.parentElement;
       applySpanAppearance(span, hl, span.parentElement);
     });
-    await saveHighlights();
+    hl.updatedAt = Date.now();
+    await saveHighlightChanges({ upsertIds: [highlightId] });
     const colorKey = typeof PenaV2 !== 'undefined' && PenaV2.normalizeColorIdToKey
       ? PenaV2.normalizeColorIdToKey(color.id)
       : 'amber';
@@ -1847,7 +1838,7 @@ const Highlighter = (function() {
       applySpanAppearance(span, hl, span.parentElement);
     });
     hl.updatedAt = Date.now();
-    await saveHighlights();
+    await saveHighlightChanges({ upsertIds: [highlightId] });
     return true;
   }
 
@@ -1873,7 +1864,7 @@ const Highlighter = (function() {
       }
     });
     hl.updatedAt = Date.now();
-    await saveHighlights();
+    await saveHighlightChanges({ upsertIds: [highlightId] });
     return true;
   }
 
@@ -1885,7 +1876,7 @@ const Highlighter = (function() {
       : (Array.isArray(rawTags) ? rawTags : []);
     hl.tags = clean;
     hl.updatedAt = Date.now();
-    await saveHighlights();
+    await saveHighlightChanges({ upsertIds: [highlightId] });
     return true;
   }
 
@@ -1900,7 +1891,7 @@ const Highlighter = (function() {
         stopContentObserver();
         return;
       }
-      let changed = false;
+      const changedIds = [];
       for (const id of Array.from(pendingHighlights)) {
         const hl = highlights[id];
         if (!hl) {
@@ -1914,12 +1905,10 @@ const Highlighter = (function() {
         if (hl.anchorStatus !== 'orphaned') {
           hl.anchorStatus = 'orphaned';
           hl.updatedAt = Date.now();
-          changed = true;
+          changedIds.push(id);
         }
       }
-      if (changed) {
-        await saveHighlights();
-      }
+      await saveHighlightChanges({ upsertIds: changedIds });
       syncContentObserver();
     }, 3500);
   }
@@ -1940,7 +1929,7 @@ const Highlighter = (function() {
 
     highlights = {};
     pendingHighlights.clear();
-    await saveHighlights();
+    await saveHighlightChanges({ clear: true });
     syncV2InteractionListeners();
     stopContentObserver();
     return true;
@@ -1951,18 +1940,19 @@ const Highlighter = (function() {
    */
   async function renderHighlights() {
     const highlightList = Object.values(highlights);
-    let metadataChanged = false;
+    const changedIds = [];
     const now = Date.now();
     
     for (let i = 0; i < highlightList.length; i++) {
       const highlight = highlightList[i];
+      if (!highlights[highlight.id]) continue; // Removed elsewhere while this loop was yielding
       const res = await renderSingleHighlight(highlight);
       if (!res || !res.rendered) {
         pendingHighlights.add(highlight.id);
       } else {
         pendingHighlights.delete(highlight.id);
         highlight.lastRevisitedAt = now;
-        if (res.metadataChanged) metadataChanged = true;
+        if (res.metadataChanged) changedIds.push(highlight.id);
       }
       
       // Yield to browser every 10 highlights to avoid blocking
@@ -1971,9 +1961,7 @@ const Highlighter = (function() {
       }
     }
 
-    if (metadataChanged) {
-      await saveHighlights();
-    }
+    await saveHighlightChanges({ upsertIds: changedIds });
 
     if (pendingHighlights.size > 0) {
       syncContentObserver();
@@ -1994,7 +1982,7 @@ const Highlighter = (function() {
    */
   async function retryPendingHighlights() {
     const toRetry = Array.from(pendingHighlights);
-    let metadataChanged = false;
+    const changedIds = [];
     
     for (const highlightId of toRetry) {
       const highlight = highlights[highlightId];
@@ -2003,7 +1991,7 @@ const Highlighter = (function() {
         if (res && res.rendered) {
           pendingHighlights.delete(highlightId);
           highlight.lastRevisitedAt = Date.now();
-          if (res.metadataChanged) metadataChanged = true;
+          if (res.metadataChanged) changedIds.push(highlightId);
         }
       } else {
         pendingHighlights.delete(highlightId);
@@ -2016,9 +2004,7 @@ const Highlighter = (function() {
       }
     }
 
-    if (metadataChanged) {
-      await saveHighlights();
-    }
+    await saveHighlightChanges({ upsertIds: changedIds });
 
     if (pendingHighlights.size === 0) {
       clearTimeout(orphanSettleTimer);
@@ -2689,8 +2675,8 @@ const Highlighter = (function() {
   async function importHighlights(data) {
     const key = getStorageKey();
     if (data[key]) {
-      highlights = data[key];
-      await saveHighlights();
+      highlights = { ...highlights, ...toHighlightMap(data[key]) };
+      await saveHighlightChanges({ upsertIds: Object.keys(highlights) });
       await renderHighlights();
       console.log('[Highlighter] Imported', Object.keys(highlights).length, 'highlights');
     }
@@ -2768,6 +2754,8 @@ const Highlighter = (function() {
    * Cleanup
    */
   function cleanup() {
+    try { chrome.storage.onChanged.removeListener(onStoredHighlightsChanged); } catch (_) {}
+
     // Disconnect content observer
     stopContentObserver();
     contentObserver = null;

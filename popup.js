@@ -11,7 +11,7 @@ const DEFAULT_EXLIBRIS_SETTINGS = {
     recordingQuotaEnforced: true
   },
   shortcuts: {
-    enabled: true,
+    optedIn: false,
     bold: true,
     italic: true,
     code: true,
@@ -55,7 +55,7 @@ async function loadFeatureSettings() {
 
   document.getElementById('featureHighlighter').checked = features.highlighterEnabled !== false;
   document.getElementById('featureContextMenu').checked = features.contextMenu !== false;
-  document.getElementById('shortcutsEnabled').checked = shortcuts.enabled !== false;
+  document.getElementById('shortcutsEnabled').checked = shortcuts.optedIn === true;
   document.getElementById('featureStorageQuota').checked = features.storageQuotaEnforced !== false;
   document.getElementById('recordingQuotaEnforced').checked = features.recordingQuotaEnforced !== false;
 }
@@ -74,7 +74,7 @@ async function saveFeatureSettings() {
     },
     shortcuts: {
       ...(existing.shortcuts || {}),
-      enabled: document.getElementById('shortcutsEnabled').checked
+      optedIn: document.getElementById('shortcutsEnabled').checked
     }
   };
   await chrome.storage.sync.set({ exlibris: next });

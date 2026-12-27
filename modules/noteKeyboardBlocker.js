@@ -170,9 +170,9 @@ const NoteKeyboardBlocker = (function() {
 
     activeEditors.add(element);
     
-    // Disable extension KeyboardShortcuts module if available
-    if (typeof KeyboardShortcuts !== 'undefined' && KeyboardShortcuts.disable) {
-      KeyboardShortcuts.disable();
+    // Pause extension KeyboardShortcuts module if available
+    if (typeof KeyboardShortcuts !== 'undefined' && KeyboardShortcuts.pause) {
+      KeyboardShortcuts.pause();
     }
 
     console.log('[NoteKeyboardBlocker] Blocking shortcuts for element, active editors:', activeEditors.size);
@@ -187,10 +187,10 @@ const NoteKeyboardBlocker = (function() {
 
     activeEditors.delete(element);
 
-    // Re-enable extension KeyboardShortcuts module if no editors are active
+    // Resume extension KeyboardShortcuts module if no editors are active
     if (activeEditors.size === 0) {
-      if (typeof KeyboardShortcuts !== 'undefined' && KeyboardShortcuts.enable) {
-        KeyboardShortcuts.enable();
+      if (typeof KeyboardShortcuts !== 'undefined' && KeyboardShortcuts.resume) {
+        KeyboardShortcuts.resume();
       }
     }
 
@@ -207,6 +207,9 @@ const NoteKeyboardBlocker = (function() {
     }
 
     activeEditors.clear();
+    if (typeof KeyboardShortcuts !== 'undefined' && KeyboardShortcuts.resume) {
+      KeyboardShortcuts.resume();
+    }
     isInitialized = false;
     console.log('[NoteKeyboardBlocker] Cleanup complete');
   }

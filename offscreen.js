@@ -123,20 +123,12 @@
 
   async function finalizeRecording() {
     const meta = currentMeta || {};
-    const maxSizeBytes = meta.maxSizeBytes || 150 * 1024 * 1024;
     const durationMs = startTime ? Date.now() - startTime : 0;
     const blob = new Blob(recordedChunks, { type: activeMimeType });
     const sizeBytes = blob.size;
 
     if (sizeBytes === 0) {
       notifyBackground('discarded', { reason: 'empty', sizeBytes: 0 });
-      clearRecorder();
-      currentMeta = null;
-      return;
-    }
-
-    if (sizeBytes > maxSizeBytes) {
-      notifyBackground('discarded', { reason: 'size', sizeBytes });
       clearRecorder();
       currentMeta = null;
       return;
@@ -219,7 +211,7 @@
       url: msg.url || '',
       layerId: msg.layerId || 'default',
       maxDurationMs: msg.maxDurationMs || 15 * 60 * 1000,
-      maxSizeBytes: msg.maxSizeBytes || 150 * 1024 * 1024
+      maxSizeBytes: msg.enforceSizeCap === false ? Infinity : (msg.maxSizeBytes || 150 * 1024 * 1024)
     };
 
     try {

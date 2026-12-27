@@ -327,7 +327,7 @@
       const ed = document.getElementById('fmt-editable');
       if (inp) inp.value = 'Quarterly Launch Update: Make this Bold, Italic, or UPPERCASE';
       if (ta) ta.value = 'Shipping Pena v1.0.2 today! Try formatting key phrases into Bold, Italic, Serif, or Monospace Code like npm run test right inside this box.';
-      if (ed) ed.textContent = 'Select any words in this contenteditable block and press Ctrl+B, Ctrl+I, Ctrl+Shift+C, or right-click to open Pena Text Formatter.';
+      if (ed) ed.textContent = 'Select any words in this contenteditable block and right-click to open Pena Text Formatter. With Keyboard Shortcuts ticked in the popup, you can also press Ctrl+B, Ctrl+I, or Ctrl+Shift+C.';
       showToast('Sample formatter text restored.');
     });
   }

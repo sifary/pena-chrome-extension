@@ -1,4 +1,4 @@
-// Regression tests for data loss, page freezes and ignored settings.
+// Regression tests for data loss, page freezes, ignored settings and the popup bar's copy button.
 // Run: node tests/data-safety.mjs [name filter]
 import http from 'node:http';
 import fs from 'node:fs';
@@ -846,6 +846,215 @@ async function main() {
       await savePreference(popup, 'featureContextMenu', true);
       assert.equal(await until(menuExists), true, 'Menu should return when switched on');
       await popup.close();
+    });
+
+    // ---------- 7. Popup bar: copy and sticky note buttons ----------
+    // Selects text on a page and leaves the popup bar open.
+    const selectText = async (page, selector) => {
+      await page.bringToFront();
+      await page.locator(selector).first().evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.waitForTimeout(200);
+      const box = await page.locator(selector).first().boundingBox();
+      await page.mouse.move(box.x + 2, box.y + 10);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 150, box.y + 10, { steps: 6 });
+      await page.mouse.up();
+      await page.locator('#pena-highlighter-overlay-host [data-action="copy"], #pena-highlighter-overlay-host .stamp-row').first().waitFor({ state: 'visible', timeout: 5000 });
+    };
+    const bar = (page, selector) => page.locator(`#pena-highlighter-overlay-host ${selector}`);
+    const copyLabel = async (page) => {
+      const copy = bar(page, '[data-action="copy"]');
+      const [title, name] = [await copy.getAttribute('title'), await copy.getAttribute('aria-label')];
+      assert.equal(name, title, 'Screen readers should hear the tooltip wording');
+      return title;
+    };
+    const addNote = async (page, text) => {
+      await bar(page, '[data-action="toggle-note"]').first().click();
+      await bar(page, '.note-ta').fill(text);
+      await bar(page, '[data-action="save-note"]').click();
+      await page.waitForTimeout(350);
+    };
+    const LONG_NOTE = 'A long note that keeps going well past the width of the popup bar, so the button beside it has to stay in view';
+
+    await test('Popup bar: copy says what it copies, and the sticky button sits with the note in words', async () => {
+      await clearHighlights();
+      const page = await openReady('/bar-pill');
+      await selectText(page, '#a');
+      const beforeHighlight = await copyLabel(page);
+      await bar(page, '[data-color="amber"]').click();
+      await page.waitForTimeout(250);
+      const afterHighlight = await copyLabel(page);
+      const widthBefore = (await bar(page, '.pill-row').boundingBox()).width;
+      await addNote(page, LONG_NOTE);
+      const besideCopy = await bar(page, '.pill-row [data-action="to-sticky"]').count();
+      const sticky = bar(page, '.pill-note-preview [data-action="to-sticky"]');
+      const stickyText = (await sticky.innerText()).trim();
+      const row = await bar(page, '.pill-note-preview').boundingBox();
+      const button = await sticky.boundingBox();
+      const widthAfter = (await bar(page, '.pill-row').boundingBox()).width;
+      await sticky.click({ timeout: 3000 });
+      await page.locator('.exl-hl-note-editor').first().waitFor({ state: 'visible', timeout: 5000 });
+      const noteText = await page.locator('.exl-hl-note-editor').first().innerText();
+      await page.close();
+      assert.equal(beforeHighlight, 'Copy selected text', 'Before highlighting');
+      assert.equal(afterHighlight, 'Copy highlighted text', 'After highlighting');
+      assert.equal(besideCopy, 0, 'No sticky button beside Copy');
+      assert.equal(stickyText, 'Make sticky note', 'Sticky button wording');
+      assert.ok(button.x >= row.x && button.x + button.width <= row.x + row.width + 0.5, 'A long note must not push the sticky button out of view');
+      assert.ok(Math.abs(widthAfter - widthBefore) < 1, `A long note must not widen the bar (${widthBefore} to ${widthAfter})`);
+      assert.equal(noteText.trim(), LONG_NOTE, 'The sticky note holds the whole note');
+    });
+
+    for (const [style, where] of [['radial', '.radial-dock'], ['rail', '.rail-note-card'], ['stamp', '.stamp-row']]) {
+      await test(`Popup bar: in the ${style} style no sticky button is a bare icon, and it still works`, async () => {
+        await clearHighlights();
+        await sw.evaluate((s) => chrome.storage.sync.set({ highlighterStyle: s }), style);
+        try {
+          const page = await openReady(`/bar-${style}`);
+          await selectText(page, '#a');
+          if (style !== 'stamp') {
+            assert.equal(await copyLabel(page), 'Copy selected text');
+            await bar(page, '[data-color="amber"]').click();
+            await page.waitForTimeout(250);
+            assert.equal(await copyLabel(page), 'Copy highlighted text');
+          }
+          await addNote(page, 'A short note');
+          const wording = await bar(page, '[data-action="to-sticky"]').evaluateAll((els) => els.map((el) => el.textContent.trim()));
+          assert.ok(wording.length > 0 && wording.every((t) => /sticky/i.test(t)), `Every sticky button needs words, got ${JSON.stringify(wording)}`);
+          if (style === 'rail') await bar(page, '[data-action="toggle-note"]').first().click();
+          await bar(page, `${where} [data-action="to-sticky"]`).first().click({ timeout: 3000 });
+          await page.locator('.exl-hl-note-editor').first().waitFor({ state: 'visible', timeout: 5000 });
+          await page.close();
+        } finally {
+          await sw.evaluate(() => chrome.storage.sync.set({ highlighterStyle: 'pill' }));
+        }
+      });
+    }
+
+    await test('Popup bar: every button stays inside the bar while editing a note', async () => {
+      await clearHighlights();
+      const page = await openReady('/bar-editing');
+      await selectText(page, '#a');
+      await bar(page, '[data-color="amber"]').click();
+      await bar(page, '[data-action="delete"]').waitFor({ state: 'visible', timeout: 5000 });
+      await addNote(page, LONG_NOTE);
+      await bar(page, '.pill-row [data-action="toggle-note"]').click();
+      await bar(page, '.note-ta').waitFor({ state: 'visible', timeout: 5000 });
+      await page.waitForTimeout(400);
+      const shell = await bar(page, '.pill-shell').boundingBox();
+      const buttons = await bar(page, '.pill-row .icon-btn').all();
+      const outside = [];
+      for (const button of buttons) {
+        const box = await button.boundingBox();
+        if (box.x < shell.x || box.x + box.width > shell.x + shell.width) outside.push(await button.getAttribute('data-action'));
+      }
+      await page.close();
+      assert.equal(buttons.length, 5, 'Censor, note, copy, flip and delete');
+      assert.deepEqual(outside, [], 'Buttons outside the bar');
+    });
+
+    await test('Popup bar: stays open while a slow save finishes', async () => {
+      await clearHighlights();
+      await sw.evaluate(() => {
+        self.realApplyHighlightChanges = self.applyHighlightChanges;
+        self.applyHighlightChanges = async (change) => {
+          await new Promise((resolve) => setTimeout(resolve, 900));
+          return self.realApplyHighlightChanges(change);
+        };
+      });
+      try {
+        const page = await openReady('/slow-save');
+        await selectText(page, '#a');
+        await bar(page, '[data-color="amber"]').click();
+        await page.waitForTimeout(500);
+        const openAfterColor = await bar(page, '[data-action="copy"]').count();
+        await page.waitForTimeout(900);
+        const labelAfterColor = openAfterColor ? await copyLabel(page) : 'bar closed';
+        await page.keyboard.press('Escape');
+        await page.mouse.click(1100, 700);
+
+        await selectText(page, '#b');
+        await bar(page, '[data-action="toggle-note"]').click();
+        await page.waitForTimeout(1500);
+        const noteEditor = await bar(page, '.note-ta').count();
+        await page.close();
+        assert.equal(labelAfterColor, 'Copy highlighted text', 'After picking a colour');
+        assert.equal(noteEditor, 1, 'After choosing to add a note');
+      } finally {
+        await sw.evaluate(() => { self.applyHighlightChanges = self.realApplyHighlightChanges; });
+      }
+    });
+
+    await test('Popup bar: the copied message only shows when the text was copied', async () => {
+      // The welcome page runs the same bar in its own scripts, so the browser's clipboard can be replaced here.
+      const page = await context.newPage();
+      await page.goto(extUrl('updated.html'));
+      await page.waitForSelector('#pena-highlighter-overlay-host', { state: 'attached' });
+      const tryCopy = async (clipboard, fallback) => {
+        await page.evaluate(({ clipboard, fallback }) => {
+          window.__copied = [];
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: { writeText: async (t) => { if (!clipboard) throw new Error('blocked'); window.__copied.push(t); } }
+          });
+          document.execCommand = (cmd) => {
+            if (cmd === 'copy' && fallback) window.__copied.push(document.activeElement.value);
+            return cmd === 'copy' && fallback;
+          };
+        }, { clipboard, fallback });
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => window.getSelection().removeAllRanges());
+        await selectText(page, '#try-article p');
+        const selected = await page.evaluate(() => window.getSelection().toString().trim());
+        await bar(page, '[data-action="copy"]').click();
+        await page.waitForTimeout(250);
+        return {
+          selected,
+          copied: await page.evaluate(() => window.__copied),
+          tick: await bar(page, '[data-action="copy"].is-success').count(),
+          message: await page.evaluate(() => [...document.querySelectorAll('.is-visible')].map((el) => el.textContent.trim()).filter((t) => /cop(y|ied)/i.test(t) && t.length < 90).join('|'))
+        };
+      };
+      const normal = await tryCopy(true, false);
+      const viaFallback = await tryCopy(false, true);
+      const blocked = await tryCopy(false, false);
+      await page.close();
+      assert.ok(normal.selected.length > 5, 'Fixture must select some text');
+      assert.deepEqual([normal.copied, normal.tick, normal.message], [[normal.selected], 1, 'Selected text copied'], 'Copy works');
+      assert.deepEqual([viaFallback.copied, viaFallback.tick, viaFallback.message], [[viaFallback.selected], 1, 'Selected text copied'], 'Second way of copying works');
+      assert.deepEqual([blocked.copied, blocked.tick], [[], 0], 'Copy blocked');
+      assert.match(blocked.message, /^Couldn't copy/, 'Copy blocked');
+    });
+
+    await test('Popup bar: every sentence in the welcome page demo is on the page', async () => {
+      const phrases = [...fs.readFileSync(path.join(ROOT_DIR, 'pages/studio.js'), 'utf8').match(/DEMO_PHRASES = \[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+      assert.equal(phrases.length, 3, 'Fixture must find the demo sentences');
+      for (const file of ['updated.html', 'playground.html']) {
+        const page = await context.newPage();
+        await page.goto(extUrl(file));
+        const text = await page.locator('#try-article').evaluate((el) => el.textContent);
+        await page.close();
+        assert.deepEqual(phrases.filter((p) => !text.includes(p)), [], `Missing from ${file}`);
+      }
+    });
+
+    await test('Popup bar: the Side Panel copy button says it adds the note and link', async () => {
+      await clearHighlights();
+      const url = `${baseUrl}/panel-copy`;
+      await setLocal({ [`exl_highlights_v2_default_${url}`]: {
+        hl_plain: { id: 'hl_plain', text: 'plain passage', pageUrl: url, url, layerId: 'default', colorId: 4, timestamp: 1, updatedAt: 1 },
+        hl_noted: { id: 'hl_noted', text: 'noted passage', note: 'a note', pageUrl: url, url, layerId: 'default', colorId: 4, timestamp: 2, updatedAt: 2 }
+      } });
+      const panel = await openPanel();
+      const label = async (text) => {
+        const button = cardFor(panel, text).locator('.btn-hl-copy');
+        assert.equal(await button.getAttribute('aria-label'), await button.getAttribute('title'));
+        return button.getAttribute('title');
+      };
+      const labels = [await label('plain passage'), await label('noted passage')];
+      await panel.close();
+      await clearHighlights();
+      assert.deepEqual(labels, ['Copy with link', 'Copy with note and link']);
     });
   } finally {
     await Promise.race([context.close().catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);

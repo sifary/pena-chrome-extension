@@ -1532,6 +1532,7 @@ async function renderHighlights() {
     const tagsHtml = (hl.tags || []).length
       ? `<div class="sp-tag-list">${hl.tags.map((t) => `<button type="button" class="sp-tag-chip" data-filter-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>`).join('')}</div>`
       : '';
+    const copyLabel = hl.note ? 'Copy with note and link' : 'Copy with link';
 
     card.innerHTML = `
       <div class="hl-text-row" style="align-items:flex-start;">
@@ -1563,7 +1564,7 @@ async function renderHighlights() {
         ${hasSavedVersion ? `<button type="button" class="btn-hl-saved-copy" title="Open offline saved copy in Reader View">Saved Copy</button>` : ''}
         <button type="button" class="sp-icon-action btn-hl-edit-note" title="Edit note & tags" aria-label="Edit note and tags">${SP_ICONS.edit}</button>
         ${hl.note ? `<button type="button" class="sp-icon-action is-accent btn-hl-to-sticky" title="Create Sticky Note from this highlight note" aria-label="Create Sticky Note from this highlight note">${SP_ICONS.sticky}</button>` : ''}
-        <button type="button" class="sp-icon-action btn-hl-copy" title="Copy highlight" aria-label="Copy highlight">${SP_ICONS.copy}</button>
+        <button type="button" class="sp-icon-action btn-hl-copy" title="${copyLabel}" aria-label="${copyLabel}">${SP_ICONS.copy}</button>
         <button type="button" class="sp-icon-action btn-hl-open" title="Open page" aria-label="Open page">${SP_ICONS.open}</button>
         <button type="button" class="sp-icon-action is-danger btn-hl-del" title="Delete highlight" aria-label="Delete highlight">${SP_ICONS.trash}</button>
       </div>

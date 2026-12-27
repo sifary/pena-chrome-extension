@@ -25,7 +25,7 @@
   const DEMO_PHRASES = [
     'effortless as gliding a real marker across warm paper',
     'API_KEY_DEMO_9482',
-    'recolor it, attach a quick note, copy the quote, or remove it in one tap'
+    'recolor it, attach a quick note, copy the highlighted text, or remove it in one tap'
   ];
 
   function findTextRange(rootEl, searchText) {

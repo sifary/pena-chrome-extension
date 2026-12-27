@@ -118,45 +118,8 @@ export function convertTime(
   }
 }
 
-export function formatTimeForDisplay(date, timezone, formatStr = 'HH:mm') {
-  return formatInTimeZone(date, timezone, formatStr)
-}
-
-export function formatDateForDisplay(date, timezone) {
-  return formatInTimeZone(date, timezone, 'EEE, MMM d')
-}
-
 export function getBrowserTimezone() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone
-}
-
-export function getStatusColor(status) {
-  switch (status) {
-    case 'business':
-      return 'var(--status-business)'
-    case 'awake':
-      return 'var(--status-awake)'
-    case 'sleep':
-      return 'var(--status-sleep)'
-  }
-}
-
-export function calculateOverlapStatus(
-  date,
-  zones
-) {
-  const statuses = zones.map(zone => {
-    const result = convertTime(date, zone.timezone, zone.config)
-    return result.status
-  })
-
-  if (statuses.includes('sleep')) {
-    return 'sleep'
-  }
-  if (statuses.every(s => s === 'business')) {
-    return 'business'
-  }
-  return 'awake'
 }
 
 export function checkUpcomingDST(timezone, withinDays = 9) {
@@ -181,75 +144,6 @@ export function checkUpcomingDST(timezone, withinDays = 9) {
   
   return null
 }
-
-export const COPY_FORMATS = [
-  {
-    id: 'simple',
-    label: 'Simple 24h (HH:mm TZ)',
-    pattern: 'HH:mm zzz',
-    example: '14:30 SGT',
-    formatter: (date, timezone) => {
-      const abbr = getTimezoneAbbreviation(date, timezone) || getTimezoneOffset(date, timezone)
-      return `${formatInTimeZone(date, timezone, 'HH:mm')} ${abbr}`
-    }
-  },
-  {
-    id: 'simple_12h',
-    label: 'Simple 12h (h:mm a TZ)',
-    pattern: 'h:mm a zzz',
-    example: '2:30 PM SGT',
-    formatter: (date, timezone) => {
-      const abbr = getTimezoneAbbreviation(date, timezone) || getTimezoneOffset(date, timezone)
-      return `${formatInTimeZone(date, timezone, 'h:mm a')} ${abbr}`
-    }
-  },
-  {
-    id: 'human',
-    label: 'Human Readable',
-    pattern: 'MMM d, h:mm a zzz',
-    example: 'Dec 3, 2:30 PM SGT',
-    formatter: (date, timezone) => {
-      const abbr = getTimezoneAbbreviation(date, timezone) || getTimezoneOffset(date, timezone)
-      return `${formatInTimeZone(date, timezone, 'MMM d, h:mm a')} ${abbr}`
-    }
-  },
-  {
-    id: 'iso',
-    label: 'ISO 8601',
-    pattern: "yyyy-MM-dd'T'HH:mm:ssXXX",
-    example: '2025-12-03T14:30:00+08:00',
-    formatter: (date, timezone) => {
-      return formatInTimeZone(date, timezone, "yyyy-MM-dd'T'HH:mm:ssXXX")
-    }
-  },
-  {
-    id: 'strict_date_time',
-    label: 'Strict DateTime',
-    pattern: "yyyy-MM-dd'T'HH:mm:ss.SSSSSSxx",
-    example: '2025-12-03T14:30:00.000000+0800',
-    formatter: (date, timezone) => {
-      return formatInTimeZone(date, timezone, "yyyy-MM-dd'T'HH:mm:ss.SSSSSSxx")
-    }
-  },
-  {
-    id: 'basic_date_time',
-    label: 'Basic DateTime',
-    pattern: "yyyyMMdd'T'HHmmss.SSSxx",
-    example: '20251203T143000.000+0800',
-    formatter: (date, timezone) => {
-      return formatInTimeZone(date, timezone, "yyyyMMdd'T'HHmmss.SSSxx")
-    }
-  },
-  {
-    id: 'basic_date_time_no_millis',
-    label: 'Basic (No Millis)',
-    pattern: "yyyyMMdd'T'HHmmssxx",
-    example: '20251203T143000+0800',
-    formatter: (date, timezone) => {
-      return formatInTimeZone(date, timezone, "yyyyMMdd'T'HHmmssxx")
-    }
-  }
-]
 
 export function getSunPosition(date) {
   const dayOfYear = Math.floor((date.getTime() - new Date(date.getFullYear(), 0, 0).getTime()) / 86400000)

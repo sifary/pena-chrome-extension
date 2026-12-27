@@ -1,147 +1,86 @@
-import { html, useState, useMemo, useRef, useEffect } from '../preact-setup.js';
-import { searchCitiesAndTimezones } from '../lib/cities-data.js';
-import { formatInTimeZone, getTimezoneOffset } from '../lib/timezone-utils.js';
+import { html, useRef, useEffect } from '../preact-setup.js';
+import { PlusIcon, XIcon } from '../icons.js';
+import { useCityPicker, CityResults } from './CityPicker.js';
 
-const PlusIcon = () => html`
-  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <line x1="12" y1="5" x2="12" y2="19"></line>
-    <line x1="5" y1="12" x2="19" y2="12"></line>
-  </svg>
-`;
-
-const CloseIcon = () => html`
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <line x1="18" y1="6" x2="6" y2="18"></line>
-    <line x1="6" y1="6" x2="18" y2="18"></line>
-  </svg>
-`;
-
-export function TimezoneInsertSlot({
-  insertIndex,
-  existingZones = [],
-  referenceTime,
-  use24Hour = true,
-  isOpen = false,
-  onToggleOpen,
-  onInsert
-}) {
-  const [query, setQuery] = useState('');
+/** The space between two rows, which opens a picker that adds a city at that position. */
+export function TimezoneInsertSlot({ insertIndex, existingZones, referenceTime, use24Hour, isOpen, onToggleOpen, onInsert }) {
   const slotRef = useRef(null);
   const inputRef = useRef(null);
+  const triggerRef = useRef(null);
+  const id = `wc-insert-${insertIndex}`;
+  const close = () => onToggleOpen(null);
 
-  useEffect(() => {
-    if (isOpen) {
-      setQuery('');
-      setTimeout(() => inputRef.current?.focus(), 20);
+  const picker = useCityPicker({
+    id,
+    exclude: existingZones,
+    limit: 8,
+    open: isOpen,
+    onPick: (tz) => onInsert(tz, insertIndex),
+    onClose: () => {
+      close();
+      triggerRef.current?.focus();
     }
-  }, [isOpen]);
+  });
 
   useEffect(() => {
     if (!isOpen) return undefined;
-    const handleOutside = (e) => {
-      if (slotRef.current && !slotRef.current.contains(e.target)) {
-        onToggleOpen && onToggleOpen(null);
-      }
+    const list = slotRef.current.closest('.wc-city-list, .wc-meeting-list');
+    const scrollBefore = list.scrollTop;
+    let closedFromOutside = false;
+    inputRef.current?.focus();
+    slotRef.current.scrollIntoView({ block: 'nearest' });
+    const closeFromOutside = (e) => {
+      if (slotRef.current?.contains(e.target)) return;
+      closedFromOutside = true;
+      close();
     };
-    const handleKey = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onToggleOpen && onToggleOpen(null);
-      }
-    };
-    document.addEventListener('pointerdown', handleOutside, true);
-    document.addEventListener('keydown', handleKey);
+    document.addEventListener('pointerdown', closeFromOutside, true);
     return () => {
-      document.removeEventListener('pointerdown', handleOutside, true);
-      document.removeEventListener('keydown', handleKey);
+      document.removeEventListener('pointerdown', closeFromOutside, true);
+      // Opening may have scrolled the list. Put it back, unless a press elsewhere is already under way.
+      if (!closedFromOutside) list.scrollTop = scrollBefore;
     };
-  }, [isOpen, onToggleOpen]);
-
-  const results = useMemo(
-    () => (isOpen ? searchCitiesAndTimezones(query, existingZones, 8) : []),
-    [isOpen, query, existingZones]
-  );
-
-  const timeRef = referenceTime instanceof Date ? referenceTime : new Date();
-  const timePattern = use24Hour ? 'HH:mm' : 'h:mm a';
-
-  const handleSelect = (tz) => {
-    if (typeof onInsert === 'function') {
-      onInsert(tz, insertIndex);
-    }
-    setQuery('');
-    if (typeof onToggleOpen === 'function') {
-      onToggleOpen(null);
-    }
-  };
+  }, [isOpen]);
 
   return html`
-    <div
-      ref=${slotRef}
-      class="wc-insert-slot ${isOpen ? 'is-open' : ''}"
-      data-insert-index=${insertIndex}
-    >
+    <div ref=${slotRef} class=${`wc-insert-slot ${isOpen ? 'is-open' : ''}`} data-insert-index=${insertIndex}>
       <div class="wc-insert-line" aria-hidden="true"></div>
       <button
+        ref=${triggerRef}
         type="button"
         class="wc-insert-trigger"
-        data-action="open-insert-slot"
         data-insert-index=${insertIndex}
-        onClick=${(e) => {
-          e.stopPropagation();
-          onToggleOpen && onToggleOpen(isOpen ? null : insertIndex);
-        }}
-        title="Insert a timezone at this position"
+        aria-expanded=${isOpen}
+        aria-label=${`Add a city at position ${insertIndex + 1}`}
+        title="Add a city here"
+        onClick=${() => onToggleOpen(isOpen ? null : insertIndex)}
       >
-        <${PlusIcon} />
-        <span>Add timezone</span>
+        <${PlusIcon} size=${12} stroke-width="2.6" />
+        <span class="wc-insert-label">Add a city here</span>
       </button>
 
       ${isOpen && html`
-        <div class="wc-insert-popover" role="dialog" aria-label="Insert timezone">
+        <div class="wc-insert-popover" role="dialog" aria-label="Add a city here">
           <div class="wc-insert-popover-head">
             <input
               ref=${inputRef}
-              type="text"
               class="wc-insert-search"
-              placeholder="Search city, country, or timezone..."
-              value=${query}
-              onInput=${(e) => setQuery(e.target.value)}
+              placeholder="City, country or timezone"
+              aria-label="City, country or timezone"
+              ...${picker.inputProps}
             />
-            <button
-              type="button"
-              class="wc-insert-close"
-              onClick=${() => onToggleOpen && onToggleOpen(null)}
-              title="Close"
-              aria-label="Close timezone picker"
-            >
-              <${CloseIcon} />
+            <button type="button" class="wc-row-icon-btn" aria-label="Close" title="Close" onClick=${close}>
+              <${XIcon} size=${14} />
             </button>
           </div>
-          <div class="wc-insert-results" role="listbox">
-            ${results.length === 0
-              ? html`<div class="wc-insert-empty">No matching timezones left to add.</div>`
-              : results.map((item) => html`
-                  <button
-                    type="button"
-                    key=${item.timezone}
-                    class="wc-search-item"
-                    data-insert-tz=${item.timezone}
-                    onMouseDown=${(e) => { e.preventDefault(); handleSelect(item.timezone); }}
-                    onClick=${(e) => { e.preventDefault(); handleSelect(item.timezone); }}
-                  >
-                    <span class="wc-search-item-main">
-                      <span class="wc-search-item-city">+ ${item.city}${item.country ? `, ${item.country}` : ''}</span>
-                      <span class="wc-search-item-tz">${item.timezone}</span>
-                    </span>
-                    <span class="wc-search-item-meta">
-                      <span>${formatInTimeZone(timeRef, item.timezone, timePattern)}</span>
-                      <span>${getTimezoneOffset(timeRef, item.timezone)}</span>
-                    </span>
-                  </button>
-                `)
-            }
-          </div>
+          <${CityResults}
+            id=${id}
+            picker=${picker}
+            attribute="data-insert-tz"
+            referenceTime=${referenceTime}
+            use24Hour=${use24Hour}
+            className="wc-insert-results"
+          />
         </div>
       `}
     </div>

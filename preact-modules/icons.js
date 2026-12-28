@@ -41,6 +41,7 @@ function createIcon(path, defaults = {}) {
         stroke-linecap="round"
         stroke-linejoin="round"
         class=${className}
+        aria-hidden="true"
         ...${props}
       >
         <path d=${path} />
@@ -66,6 +67,7 @@ function createIconMulti(paths, defaults = {}) {
         stroke-linecap="round"
         stroke-linejoin="round"
         class=${className}
+        aria-hidden="true"
         ...${props}
       >
         ${paths.map(p => html`<path d=${p} />`)}
@@ -79,8 +81,8 @@ function createIconMulti(paths, defaults = {}) {
 // ============================================================================
 
 export const CopyIcon = createIconMulti([
-  'M16 3H4v13',
-  'M8 7h12v12H8z'
+  'M11.5 9h7A2.5 2.5 0 0 1 21 11.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 9 18.5v-7A2.5 2.5 0 0 1 11.5 9z',
+  'M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5'
 ])
 
 export const CheckIcon = createIcon('M20 6L9 17l-5-5')
@@ -91,13 +93,32 @@ export const XIcon = createIconMulti([
 ])
 
 export const CalendarIcon = createIconMulti([
-  'M3 9h18v10a2 2 0 01-2 2H5a2 2 0 01-2-2V9z',
-  'M3 9V7a2 2 0 012-2h14a2 2 0 012 2v2',
-  'M8 3v4',
-  'M16 3v4'
+  'M5.5 5h13A2.5 2.5 0 0 1 21 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-11A2.5 2.5 0 0 1 5.5 5z',
+  'M3 10h18M8 3v4M16 3v4'
 ])
 
-export const ClockIcon = createIcon('M12 2v10l5 3M12 22a10 10 0 110-20 10 10 0 010 20z')
+export const ClockIcon = createIconMulti([
+  'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+  'M12 7v5l3 2'
+])
+
+export const PlannerIcon = createIconMulti([
+  'M11.5 3h2A1.5 1.5 0 0 1 15 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-2a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 11.5 3z',
+  'M3 6h4M18 6h3M3 12h4M18 12h3M3 18h4M18 18h3'
+])
+
+export const MapIcon = createIcon('M9 4 3 6.5v13L9 17l6 3 6-2.5v-13L15 7 9 4zM9 4v13M15 7v13')
+
+export const HomeIcon = createIconMulti([
+  'm3 10 9-7 9 7v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 20z',
+  'M9 21v-8h6v8'
+])
+
+export const GripIcon = ({ size = 14, className = '', ...props }) => html`
+  <svg width=${size} height=${size} viewBox="0 0 14 14" fill="currentColor" class=${className} aria-hidden="true" ...${props}>
+    ${[4, 10].map((cx) => [3, 7, 11].map((cy) => html`<circle cx=${cx} cy=${cy} r="1.2" />`))}
+  </svg>
+`
 
 export const StarIcon = ({ size = DEFAULT_SIZE, className = '', filled = false, ...props }) => {
   return html`
@@ -194,6 +215,10 @@ export const Icons = {
   X: XIcon,
   Calendar: CalendarIcon,
   Clock: ClockIcon,
+  Planner: PlannerIcon,
+  Map: MapIcon,
+  Home: HomeIcon,
+  Grip: GripIcon,
   Star: StarIcon,
   Gear: GearIcon,
   Warning: WarningIcon,

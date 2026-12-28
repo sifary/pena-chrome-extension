@@ -1444,7 +1444,7 @@ async function main() {
     await mapPage.waitForSelector('.wc-subtab-btn', { state: 'visible', timeout: 6000 });
     await mapPage.locator('.wc-subtab-btn', { hasText: /Map/i }).click();
     await mapPage.waitForTimeout(450);
-    const mapSvg = mapPage.locator('#popup-worldclock-root svg').first();
+    const mapSvg = mapPage.locator('#popup-worldclock-root .wc-map-frame svg');
     const clockMap64 = (await mapSvg.screenshot()).toString('base64');
     await mapPage.close();
 

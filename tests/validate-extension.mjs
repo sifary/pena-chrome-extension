@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { WORLD_CLOCK_CHECKS } from './worldclock-ui.mjs';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const TEST_PAGE_PATH = path.join(import.meta.dirname, 'test-page.html');
@@ -1152,10 +1153,10 @@ async function main() {
       const wideWidth = await popClock.evaluate(() => Math.round(document.documentElement.getBoundingClientRect().width));
       assert.ok(wideWidth >= 740, `Expected wide Clock popup width >= 740px, got ${wideWidth}px`);
 
-      // Verify Converter sub-view rendered & search/add "Sydney" works
+      // Verify Convert sub-view rendered & search/add "Sydney" works
       const clockText = await popClock.locator('#popup-worldclock-root').innerText();
       assert.ok(!clockText.includes('Loading World Clock'), `World Clock stuck in loading: ${clockText}`);
-      assert.ok(clockText.includes('Converter') && clockText.includes('Meeting') && clockText.includes('Map'), 'Expected Converter/Meeting/Map sub-views');
+      assert.ok(clockText.includes('Convert') && clockText.includes('Plan a meeting') && clockText.includes('Map'), 'Expected Convert/Plan a meeting/Map sub-views');
 
       await popClock.locator('#popup-wc-search').click();
       await popClock.locator('#popup-wc-search').fill('Sydney');
@@ -2224,17 +2225,18 @@ async function main() {
       await fmtSelect.selectOption('iso');
       await pop19.waitForTimeout(100);
       const isoPreview = (await previewEl.innerText()).trim();
-      assert.match(isoPreview, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/, `Invalid ISO preview: "${isoPreview}"`);
+      assert.match(isoPreview, /^([^:\n]+: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}([+-]\d{2}:\d{2}|Z)(\n|$)){3,}$/, `Invalid ISO preview: "${isoPreview}"`);
 
       await fmtSelect.selectOption('strict_date_time');
       await pop19.waitForTimeout(100);
       const strictPreview = (await previewEl.innerText()).trim();
-      assert.match(strictPreview, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}[+-]\d{4}$/, `Invalid Strict DateTime preview: "${strictPreview}"`);
+      assert.match(strictPreview, /^([^:\n]+: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}[+-]\d{4}(\n|$)){3,}$/, `Invalid Strict DateTime preview: "${strictPreview}"`);
 
-      await fmtSelect.selectOption('simple');
+      await fmtSelect.selectOption('list');
       await pop19.waitForTimeout(100);
-      const simplePreview = (await previewEl.innerText()).trim();
-      assert.ok(!simplePreview.includes('KUA') && !simplePreview.includes('NEW'), `Simple format should use real TZ abbr, got "${simplePreview}"`);
+      const listPreview = (await previewEl.innerText()).trim();
+      assert.ok(!listPreview.includes('KUA') && !listPreview.includes('NEW'), `List format should use real TZ abbr, got "${listPreview}"`);
+      assert.match(listPreview, /^([^:\n]+: \w{3} \d{1,2} \w{3}, .+ \(.*UTC[+-]\d{1,2}(:\d{2})?\)(\n|$)){3,}$/, `List format should give each city a date and offset, got "${listPreview}"`);
 
       // Test 12h / 24h toggle
       await pop19.locator('#popup-wc-clock-format [data-hour-mode="12h"]').click();
@@ -4644,6 +4646,16 @@ async function main() {
       if (studio33New && !studio33New.isClosed()) await studio33New.close().catch(() => {});
       if (studio33Edit && !studio33Edit.isClosed()) await studio33Edit.close().catch(() => {});
       if (sp33 && !sp33.isClosed()) await sp33.close().catch(() => {});
+    }
+
+    // 34. World Clock redesign (tests/worldclock-ui.mjs, tests/worldclock-logic.mjs)
+    for (const [name, check] of WORLD_CLOCK_CHECKS) {
+      try {
+        await check({ context, extId, sw });
+        record(name, true);
+      } catch (err) {
+        record(name, false, err.message);
+      }
     }
   } finally {
     if (context) {
